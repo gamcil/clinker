@@ -152,6 +152,16 @@ Save visualisation as a static HTML document:
 Cameron Gilchrist, 2020
 ```
 
+### Reopen a saved figure or alignment session
+
+To reopen a figure with its display settings, use **Save Data** in the browser. Start clinker with `clinker -p` and choose that JSON file under **Load data**.
+
+To plot an alignment session saved with the `-s` command-line option, open it from the command line.
+
+```sh
+clinker -s session.json -p
+```
+
 ## Defining gene groups by function
 
 By default, clinker automatically assigns a name and colour for each group of homologous genes.
