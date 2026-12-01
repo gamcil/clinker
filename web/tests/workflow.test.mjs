@@ -93,7 +93,7 @@ test("worker requests clean up on messaging failures and ignore late messages", 
     terminations = 0;
     constructor() { worker = this; }
     postMessage(message) {
-      if (message.uncloneable || message.type === "parse-file") throw new DOMException("Cannot clone", "DataCloneError");
+      if (message.uncloneable || message.type === "parse-batch") throw new DOMException("Cannot clone", "DataCloneError");
     }
     terminate() { this.terminations += 1; }
   };

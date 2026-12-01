@@ -2,7 +2,7 @@ import { Workflow } from './workflow.mjs';
 import { parseNewick, matchTreeLeaves } from './viewer/tree.mjs';
 
 // One set of fields serves the inline new-run input and the plot import dialog.
-export function mountTreeInput(container, { inline = false, onChange = () => {}, isCurrent = () => true } = {}) {
+export function mountTreeInput(container, { inline = false, onChange = () => {}, onFileChange = () => {}, isCurrent = () => true } = {}) {
   const fragment = document.querySelector('#tree-input-template').content.cloneNode(true);
   const prefix = inline ? 'run-' : '';
   for (const element of fragment.querySelectorAll('[id]')) element.id = prefix + element.id;
@@ -151,6 +151,7 @@ export function mountTreeInput(container, { inline = false, onChange = () => {},
     const selected = input.files[0];
     reset();
     file = selected || null;
+    onFileChange();
     if (!file) return;
     const workflow = new Workflow();
     reading = workflow;

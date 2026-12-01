@@ -36,6 +36,20 @@ test("empty selection and unsupported files cannot start a run", async () => {
   assert.equal((await inspectInputFiles([file("notes.txt")])).ready, false);
 });
 
+test('GenBank metadata can be deferred until trimming or tree matching', async () => {
+  const input = file('cluster.gbk', 'LOCUS       chromosome 42 bp DNA');
+  const cache = new WeakMap();
+  let reads = 0;
+  const readText = async file => { reads++; return file.text(); };
+  const initial = await inspectInputFiles([input], { cache, readText, lazyGenbank: true });
+  assert.equal(initial.ready, true);
+  assert.equal(reads, 0);
+  assert.deepEqual(initial.filesWithRecords[0].records, []);
+  const detailed = await inspectInputFiles([input], { cache, readText });
+  assert.equal(reads, 1);
+  assert.equal(detailed.filesWithRecords[0].records[0].name, 'chromosome');
+});
+
 test("inspection joins companion metadata, preserves coordinates and reuses unchanged files", async () => {
   const files = [
     file("cluster.gff3", "##gff-version 3"),

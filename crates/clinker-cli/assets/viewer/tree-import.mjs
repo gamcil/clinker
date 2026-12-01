@@ -1,5 +1,5 @@
-import { mountTreeInput } from './tree-input.mjs?v=6e5a06432d52ed67';
-import { matchTreeLeaves, resolveTree, validateTree, identifyInputClusters } from './viewer/tree.mjs?v=6e5a06432d52ed67';
+import { mountTreeInput } from './tree-input.mjs?v=332849872e2a844c';
+import { matchTreeLeaves, resolveTree, validateTree, identifyInputClusters } from './viewer/tree.mjs?v=332849872e2a844c';
 
 function frameTree(chart) {
   chart.fitFigure();
@@ -26,6 +26,7 @@ export function mountTreeImport({ button, getChart, getRunInputs, onRunChange = 
   const runInput = runContainer ? mountTreeInput(runContainer, {
     inline: true,
     onChange: () => onRunChange(runInput.ready()),
+    onFileChange: () => inputsChanged(),
   }) : null;
   const plotInput = mountTreeInput(document.querySelector('#dialog-tree-fields'), {
     onChange: () => { apply.disabled = !plotInput.snapshot() || !plotInput.ready(); },
@@ -110,6 +111,7 @@ export function mountTreeImport({ button, getChart, getRunInputs, onRunChange = 
   });
   const inputsChanged = async () => {
     if (!runInput) return;
+    if (!runInput.snapshot()) return;
     const version = ++inspectionVersion;
     runInput.setContext({ clusters: [], loading: true });
     try {

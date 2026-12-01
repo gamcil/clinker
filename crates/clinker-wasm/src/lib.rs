@@ -158,6 +158,26 @@ pub struct BrowserFileParser {
     parse_options: ParseOptions,
 }
 
+impl BrowserFileParser {
+    fn drain_clusters(&mut self) -> Result<Vec<Cluster>, JsValue> {
+        if !self.pending_files.is_empty() {
+            let pending = std::mem::take(&mut self.pending_files);
+            let mut clusters =
+                parse_input_files_with_options(&input_files(&pending), &self.parse_options)
+                    .map_err(|error| JsValue::from_str(&error.to_string()))?;
+            self.clusters.append(&mut clusters);
+            self.clusters.sort_by_key(|cluster| {
+                cluster
+                    .source_file
+                    .as_ref()
+                    .and_then(|name| self.file_positions.get(name))
+                    .copied()
+            });
+        }
+        Ok(std::mem::take(&mut self.clusters))
+    }
+}
+
 #[wasm_bindgen]
 impl BrowserFileParser {
     #[wasm_bindgen(constructor)]
@@ -196,22 +216,22 @@ impl BrowserFileParser {
         Ok(())
     }
 
+    pub fn take_clusters(&mut self) -> Result<Vec<u8>, JsValue> {
+        serde_json::to_vec(&self.drain_clusters()?).map_err(|error| {
+            JsValue::from_str(&format!("could not encode parsed clusters: {error}"))
+        })
+    }
+
+    pub fn append_clusters(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
+        let mut clusters = serde_json::from_slice::<Vec<Cluster>>(bytes).map_err(|error| {
+            JsValue::from_str(&format!("could not decode parsed clusters: {error}"))
+        })?;
+        self.clusters.append(&mut clusters);
+        Ok(())
+    }
+
     pub fn finish(&mut self, progress: &Function) -> Result<JsValue, JsValue> {
-        if !self.pending_files.is_empty() {
-            let pending = std::mem::take(&mut self.pending_files);
-            let mut clusters =
-                parse_input_files_with_options(&input_files(&pending), &self.parse_options)
-                    .map_err(|error| JsValue::from_str(&error.to_string()))?;
-            self.clusters.append(&mut clusters);
-        }
-        self.clusters.sort_by_key(|cluster| {
-            cluster
-                .source_file
-                .as_ref()
-                .and_then(|name| self.file_positions.get(name))
-                .copied()
-        });
-        let clusters = std::mem::take(&mut self.clusters);
+        let clusters = self.drain_clusters()?;
         let mut last_report = 0;
         let mut last_cluster_report = 0;
         let mut parsed = prepare_browser_files_with_filter_progress(

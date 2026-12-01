@@ -97,6 +97,34 @@ test('incremental WASM parsing and post-processing preserve mixed-format input o
   assert.deepEqual(reopened.similarityMatrix, result.similarityMatrix);
 });
 
+test('parsed batches preserve mixed-format input order when merged', () => {
+  const gff = { name: 'features.gff3', bytes: fixture('features.gff3') };
+  const fasta = { name: 'features.fna', bytes: fixture('features.fna') };
+  const gbk = genbank('last.gbk', 'MSTAVKDLGYRQAA');
+  const expected = parse([gff, gbk, fasta]);
+  const coordinator = new BrowserFileParser(settings);
+  try {
+    for (const files of [[gff, fasta], [gbk]]) {
+      const parser = new BrowserFileParser(settings);
+      try {
+        for (const file of files) parser.parse_file(file);
+        coordinator.append_clusters(parser.take_clusters());
+      } finally { parser.free(); }
+    }
+    const actual = coordinator.finish(() => {});
+    const normalizedLayout = value => {
+      const copy = structuredClone(value);
+      for (const cluster of copy.clusters) for (const locus of cluster.loci) for (const gene of locus.genes) {
+        gene.names.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+      }
+      return copy;
+    };
+    assert.deepEqual(normalizedLayout(actual.layout), normalizedLayout(expected.layout));
+    assert.deepEqual(actual.proteins, expected.proteins);
+    assert.deepEqual(actual.alignmentCounts, expected.alignmentCounts);
+  } finally { coordinator.free(); }
+});
+
 test('prefilter and alignment agree on case and unsupported amino acids', () => {
   const files = [genbank('one.gbk', 'MOUSTAVKDLGYRQ'), genbank('two.gbk', 'mxxstavkdlgyrq')];
   assert.throws(() => parse(files, { ...settings, enabled: true, kmerSize: 0 }), /prefilter requires/);

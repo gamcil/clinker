@@ -102,10 +102,14 @@ function gffRecords(text) {
 
 // Cache only sequence metadata, never complete file contents. Read sequentially
 // so selecting many large files does not retain all their decoded text at once.
-export async function inspectInputFiles(files, { readText = file => file.text(), cache = new WeakMap() } = {}) {
+export async function inspectInputFiles(files, { readText = file => file.text(), cache = new WeakMap(), lazyGenbank = false } = {}) {
   const metadata = new Map();
   for (const file of files.filter(isSupportedInputFile)) {
     let info = cache.get(file);
+    if (!info && lazyGenbank && isGenBankFile(file)) {
+      metadata.set(file, { records: [], deferred: true });
+      continue;
+    }
     if (!info) {
       try {
         const text = await readText(file);

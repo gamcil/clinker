@@ -453,11 +453,7 @@ analyseButton.addEventListener("click", () => {
     setRunStatus("Preparing selected files…");
     const validation = await workflow.wait(runInputs.inspect());
     if (!validation.ready) throw new Error("Resolve the selected input-file problems before starting the analysis.");
-    const files = [];
-    for (const file of selected) {
-      files.push({ name: file.name, bytes: new Uint8Array(await workflow.readFile(file)) });
-    }
-    return analyseFiles(files, workflow);
+    return analyseFiles(selected, workflow);
   }, "Analysis failed");
 });
 

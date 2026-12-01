@@ -48,7 +48,20 @@ self.onmessage = async ({ data }) => {
     if (data.type === "parse-start") {
       releaseFileParser();
       fileParser = new BrowserFileParser(data.prefilter);
-      self.postMessage({ type: "parse-ready" });
+      self.postMessage({ type: "parse-ready", wasmModule });
+    } else if (data.type === "parse-batch") {
+      const parser = new BrowserFileParser(data.prefilter);
+      try {
+        for (const file of data.files) {
+          const input = ArrayBuffer.isView(file.bytes) ? file : { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+          parser.parse_file(input);
+        }
+        const clusters = parser.take_clusters();
+        self.postMessage({ type: "batch-parsed", index: data.index, count: data.files.length, clusters }, [clusters.buffer]);
+      } finally { parser.free(); }
+    } else if (data.type === "append-clusters") {
+      if (!fileParser) throw new Error("file parser has not been started");
+      fileParser.append_clusters(data.clusters);
     } else if (data.type === "parse-file") {
       if (!fileParser) throw new Error("file parser has not been started");
       fileParser.parse_file(data.file);

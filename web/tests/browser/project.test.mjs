@@ -76,7 +76,7 @@ test('analysis, cancellation, failure recovery and project exports preserve the 
     document.querySelector('#clear-input-files').click();
   });
   await page.waitForFunction(() => !document.querySelector('#file-input-status').hasAttribute('aria-busy'));
-  assert.deepEqual(await page.evaluate(() => window.inputAudit), { reads: ['old.gbk'], aborts: 1 });
+  assert.deepEqual(await page.evaluate(() => window.inputAudit), { reads: [], aborts: 0 });
   assert.equal(await page.locator('#analyse').isDisabled(), true);
   assert.equal(await page.locator('[data-record-range]').count(), 0);
   await page.locator('#files').setInputFiles([
@@ -244,7 +244,7 @@ test('analysis, cancellation, failure recovery and project exports preserve the 
   await page.waitForFunction(() => !document.querySelector('#analyse').disabled);
   // Hold each worker stage at its request boundary so cancellation is reliable
   // even when the example analysis finishes in milliseconds.
-  for (const stage of ['parse-start', 'parse-finish', 'analyse-batch', 'post-process', 'open-session']) {
+  for (const stage of ['parse-start', 'parse-batch', 'parse-finish', 'analyse-batch', 'post-process', 'open-session']) {
     await page.evaluate(stage => {
       window.workerAudit.hold = stage;
       window.workerAudit.pending = null;

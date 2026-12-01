@@ -1,4 +1,4 @@
-import { inspectInputFiles, isSupportedInputFile } from "./input-files.mjs";
+import { inspectInputFiles, isSupportedInputFile, isGenBankFile } from "./input-files.mjs";
 import { inputTreeClusters } from "./viewer/tree.mjs";
 import { parseTwoColumnCsv } from "./delimited.mjs";
 import { Workflow } from "./workflow.mjs";
@@ -29,6 +29,7 @@ export function mountRunInputs(container, { onChange, onInputsChanged, onError }
   const colourMapSummary = container.querySelector("#colour-map-summary");
   let disabled = false;
   let inputsReady = false;
+  let trimLoads = 0;
   let inputInspection = null;
   let inputInspectionPromise = Promise.resolve({ ready: false, rows: [] });
   const inputMetadata = new WeakMap();
@@ -141,6 +142,35 @@ export function mountRunInputs(container, { onChange, onInputsChanged, onError }
         trim.button.disabled = trim.fields.disabled = disabled;
         actions.append(trim.button);
         item.append(trim.fields);
+      } else if (row.ready && entry && isGenBankFile(entry.file)) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "app-button file-trim-toggle quiet-action compact-control";
+        button.textContent = "Trim…";
+        button.setAttribute("aria-label", `Trim ${entry.file.name}`);
+        button.disabled = disabled;
+        button.addEventListener("click", async () => {
+          button.disabled = true;
+          trimLoads += 1;
+          onChange();
+          const inspection = new Workflow();
+          try {
+            const result = await inspectInputFiles([entry.file], { readText: file => inspection.readFile(file, true), cache: inputMetadata });
+            const records = result.filesWithRecords[0]?.records || [];
+            if (!result.ready || !records.length) throw new Error(result.rows[0]?.reason || `Could not find records in ${entry.file.name}.`);
+            if (!item.isConnected || selectedInputFiles.get(entry.file.name.toLocaleLowerCase()) !== entry.file) return;
+            const trim = createTrimControls(entry.file, records);
+            trimControls.set(entry.file, trim);
+            trim.fields.id = `input-ranges-${index}`;
+            trim.button.setAttribute("aria-controls", trim.fields.id);
+            trim.button.disabled = trim.fields.disabled = disabled;
+            button.replaceWith(trim.button);
+            item.append(trim.fields);
+            trim.button.click();
+          } catch (error) { onError(error.message || String(error)); button.disabled = disabled; }
+          finally { inspection.dispose(); trimLoads -= 1; onChange(); }
+        });
+        actions.append(button);
       }
       actions.append(remove);
       item.prepend(label, state, actions);
@@ -295,6 +325,7 @@ export function mountRunInputs(container, { onChange, onInputsChanged, onError }
     inputInspectionPromise = inspectInputFiles(files, {
       readText: file => inspection.readFile(file, true),
       cache: inputMetadata,
+      lazyGenbank: true,
     }).then(validation => {
       if (inspection.signal.aborted) return validation;
       inputsReady = validation.ready;
@@ -430,9 +461,21 @@ export function mountRunInputs(container, { onChange, onInputsChanged, onError }
     if (enabled && (!Number.isInteger(minSharedKmers) || minSharedKmers < 1)) {
       throw new Error("Minimum shared k-mers must be a positive whole number.");
     }
+    const ranges = collectRecordRanges();
+    if (ranges.length) {
+      const validation = await inspectInputFiles([...filesInput.files], {
+        readText: file => workflow.readFile(file, true), cache: inputMetadata,
+      });
+      if (!validation.ready) throw new Error("Could not inspect input files for trimmed ranges.");
+      for (const range of ranges) {
+        const occurrences = validation.filesWithRecords.flatMap(entry => entry.records).filter(record => record.name === range.record).length;
+        const edited = [...fileInputStatusList.querySelectorAll('[data-record-range]')].filter(row => row.dataset.record === range.record).length;
+        if (occurrences > edited) throw new Error(`Record ${range.record} occurs in multiple files; adjust every instance to the same range.`);
+      }
+    }
     const settings = {
       enabled, noAlign: noAlignInput.checked, clusterSimilar: clusterSimilarInput.checked && !noAlignInput.checked, kmerSize, minSharedKmers, identityCutoff,
-      genbank: { ranges: collectRecordRanges(), asSeparateClusters: separateRecordsInput.checked, setOrigin: !keepOriginInput.checked },
+      genbank: { ranges, asSeparateClusters: separateRecordsInput.checked, setOrigin: !keepOriginInput.checked },
     };
     const useFileOrder = settings.noAlign || fileOrderInput.checked;
     const groupDefinitions = await readGroupDefinitions(workflow);
@@ -440,13 +483,13 @@ export function mountRunInputs(container, { onChange, onInputsChanged, onError }
   }
 
   return {
-    get ready() { return inputsReady; },
+    get ready() { return inputsReady && trimLoads === 0; },
     get files() { return [...filesInput.files]; },
     setDisabled,
     inspect,
     readOptions,
     async treeInputs() {
-      const validation = await inspect();
+      const validation = await inspectInputFiles([...filesInput.files], { cache: inputMetadata });
       return { ready: validation.ready, clusters: inputTreeClusters(validation.filesWithRecords || [], separateRecordsInput.checked) };
     },
     clear,
