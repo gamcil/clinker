@@ -1330,15 +1330,15 @@ class DataPanelModel {
   groupId(value) { return this.#records().groupById.get(String(value))?.uid; }
   recordIds(kind) {
     return kind === "genes" ? this.#records().genes.map(({ gene }) => gene.uid)
-      : (this.#data?.[kind] || []).map(({ uid }) => uid);
+      : [...(this.#data?.[kind] || []).values()].map(({ uid }) => uid);
   }
 
   existingIds(kind, selected) {
     if (kind !== "links") return this.recordIds(kind);
     const wanted = new Set(selected), found = [];
     if (!wanted.size) return found;
-    const links = this.#data?.links || [], compact = links[Symbol.for("clustermap.compactLinks")];
-    if (compact || links[Symbol.for("clustermap.streamingLinks")]) return [...wanted].filter((uid) => (compact || links).has(uid));
+    const links = this.#data?.links || [];
+    if (typeof links.has === "function") return [...wanted].filter((uid) => links.has(uid));
     for (const link of links) if (wanted.delete(link.uid)) {
       found.push(link.uid);
       if (!wanted.size) break;
@@ -1367,8 +1367,8 @@ class DataPanelModel {
     if (this.#view?.key === key) return this.#view;
     const branches = [], memberGroup = this.#data?.groups.find((group) => group.uid === options.memberGroupId);
     const source = this.#data?.links;
-    const paged = options.kind === "links" && source?.[Symbol.for("clustermap.streamingLinks")]
-      ? this.#factorisedPage(options) : options.kind === "links" && source?.length > LINK_PAGE_THRESHOLD
+    const paged = options.kind === "links" && source && !Array.isArray(source) && typeof source.getAt !== "function"
+      ? this.#streamingLinkPage(options) : options.kind === "links" && (source?.size ?? source?.length) > LINK_PAGE_THRESHOLD
         ? this.#linkPage(options) : null;
     const rows = paged ? paged.rows : this.#computeRows({ ...options, branches, memberGroup });
     const ids = [...new Set(rows.flatMap((row) => row.selectIds || (row.type === "gene" || !row.type ? [row.id] : [])))];
@@ -1376,7 +1376,7 @@ class DataPanelModel {
       parentCount: rows.filter((row) => row.type && row.type !== "gene").length, ...(paged || {}) };
   }
 
-  #factorisedPage({ filter, sort, page = 0 }) {
+  #streamingLinkPage({ filter, sort, page = 0 }) {
     const { geneById: genes, locusById: loci, groups } = this.#records();
     page = Math.max(0, Math.trunc(page) || 0);
     let stream = this.#linkStream;
@@ -1402,7 +1402,7 @@ class DataPanelModel {
   }
 
   #linkPage({ filter, sort, page = 0 }) {
-    const links = this.#data.links, compact = links[Symbol.for("clustermap.compactLinks")];
+    const links = this.#data.links, compact = typeof links.getAt === "function" ? links : null;
     const { geneById: genes, locusById: loci, groups } = this.#records();
     const label = (uid) => labelFor(genes.get(uid), uid);
     const group = (uid) => labelFor(groups.get(uid), "Ungrouped");
@@ -1421,13 +1421,14 @@ class DataPanelModel {
     };
     const key = JSON.stringify([filter, sort]);
     if (this.#linkIndex?.key !== key) {
-      const positions = new Uint32Array(links.length);
-      let count = 0;
-      for (let i = 0; i < links.length; i++) {
+      const count = compact?.size ?? links.length;
+      const positions = new Uint32Array(count);
+      let matchedCount = 0;
+      for (let i = 0; i < count; i++) {
         if (filter && ![value(i, "source"), value(i, "target"), value(i, "label")].join(" ").toLowerCase().includes(filter)) continue;
-        positions[count++] = i;
+        positions[matchedCount++] = i;
       }
-      const matched = positions.subarray(0, count);
+      const matched = positions.subarray(0, matchedCount);
       this.#linkIndex = { key, positions: sortLinkPositions(matched, sort, value, compact) };
     }
     const positions = this.#linkIndex.positions, total = positions.length;
@@ -1481,7 +1482,7 @@ class DataPanelModel {
     }));
     if (kind === "links") {
       const genes = cache.geneById, loci = cache.locusById;
-      return sortRows(data.links.filter((link) => includes(endpointLabel(link.query, genes, loci), endpointLabel(link.target, genes, loci), link.label)).map((link) => ({
+      return sortRows([...data.links.values()].filter((link) => includes(endpointLabel(link.query, genes, loci), endpointLabel(link.target, genes, loci), link.label)).map((link) => ({
         id: link.uid,
         source: endpointLabel(link.query, genes, loci),
         target: endpointLabel(link.target, genes, loci),

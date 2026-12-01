@@ -1,4 +1,4 @@
-import { MATCH_COLUMN_NAMES, MATCH_COLUMN_TYPES } from './match-columns.mjs?v=332849872e2a844c';
+import { MATCH_COLUMN_NAMES, MATCH_COLUMN_TYPES } from './match-columns.mjs?v=88ee548c2bc7e4fe';
 
 // Consumes the typed-array buffers when clustermap takes ownership.
 export function takeFactorisedMatches(session, FactorisedMatches) {

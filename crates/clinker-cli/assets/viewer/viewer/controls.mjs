@@ -1,5 +1,5 @@
-import { similarityCsv, downloadText } from './project.mjs?v=332849872e2a844c';
-import { downloadProjectStream } from './project-download.mjs?v=332849872e2a844c';
+import { similarityCsv, downloadText } from './project.mjs?v=88ee548c2bc7e4fe';
+import { downloadProjectStream } from './project-download.mjs?v=88ee548c2bc7e4fe';
 
 const themePreferenceKey = 'clinker-interface-theme';
 export function readThemePreference() {
