@@ -3,7 +3,7 @@ const WORKER_URL = new URL("./worker.js", import.meta.url);
 export function parseInputFiles(
   files,
   settings,
-  { onProgress, onPrefilterStart, onPrefilterProgress },
+  { onProgress, onPrefilterStart, onPrefilterProgress, onClusteringProgress },
   workflow,
 ) {
   const worker = workflow.worker(WORKER_URL);
@@ -51,6 +51,8 @@ export function parseInputFiles(
         else if (data.type === "file-parsed") {
           onProgress(data.fileIndex + 1, files.length);
           setTimeout(sendNextFile, 0);
+        } else if (data.type === "clustering-progress") {
+          onClusteringProgress(data);
         } else if (data.type === "filter-progress") {
           onPrefilterProgress(data.completed, data.total);
         } else if (data.type === "parsed") {

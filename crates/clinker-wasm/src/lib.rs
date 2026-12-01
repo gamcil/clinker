@@ -213,11 +213,31 @@ impl BrowserFileParser {
         });
         let clusters = std::mem::take(&mut self.clusters);
         let mut last_report = 0;
+        let mut last_cluster_report = 0;
         let mut parsed = prepare_browser_files_with_filter_progress(
             clusters,
             &self.prefilter,
             |completed, total| {
                 report_progress_event_if_due(progress, "filter", completed, total, &mut last_report)
+            },
+            |completed, total, representatives, alignments| {
+                let interval = (total / 100).max(1);
+                if completed == 0
+                    || completed == total
+                    || completed.saturating_sub(last_cluster_report) >= interval
+                {
+                    let update = BrowserClusteringProgress {
+                        stage: "clustering",
+                        completed,
+                        total,
+                        representatives,
+                        alignments,
+                    };
+                    if let Ok(value) = serde_wasm_bindgen::to_value(&update) {
+                        let _ = progress.call1(&JsValue::NULL, &value);
+                    }
+                    last_cluster_report = completed;
+                }
             },
         )?;
         let value = serde_wasm_bindgen::to_value(&parsed).map_err(|error| {
@@ -320,6 +340,16 @@ struct BrowserProgress<'a> {
     stage: &'a str,
     completed: usize,
     total: usize,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BrowserClusteringProgress {
+    stage: &'static str,
+    completed: usize,
+    total: usize,
+    representatives: usize,
+    alignments: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -779,16 +809,18 @@ fn input_files(files: &[BrowserFile]) -> Vec<InputFile<'_>> {
         .collect()
 }
 
-fn prepare_browser_files_with_filter_progress<F>(
+fn prepare_browser_files_with_filter_progress<F, C>(
     clusters: Vec<Cluster>,
     prefilter: &BrowserAnalysisSettings,
     mut progress: F,
+    clustering_progress: C,
 ) -> Result<ParsedBrowserFiles, JsValue>
 where
     F: FnMut(usize, usize),
+    C: FnMut(usize, usize, usize, usize),
 {
     let layout = layout_from_clusters(&clusters);
-    let plan = Alignment::new(
+    let plan = Alignment::new_with_clustering_progress(
         &clusters,
         0,
         AnalysisOptions {
@@ -800,6 +832,7 @@ where
             }),
         },
         &mut progress,
+        clustering_progress,
     )
     .map_err(|error| JsValue::from_str(&error.to_string()))?;
     let mut proteins = Vec::new();

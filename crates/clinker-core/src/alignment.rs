@@ -731,6 +731,22 @@ impl Alignment {
         options: AnalysisOptions,
         progress: impl FnMut(usize, usize),
     ) -> Result<Self, AnalysisOptionsError> {
+        Self::new_with_clustering_progress(
+            clusters,
+            first_new_cluster,
+            options,
+            progress,
+            |_, _, _, _| {},
+        )
+    }
+
+    pub fn new_with_clustering_progress(
+        clusters: &[Cluster],
+        first_new_cluster: usize,
+        options: AnalysisOptions,
+        progress: impl FnMut(usize, usize),
+        clustering_progress: impl FnMut(usize, usize, usize, usize),
+    ) -> Result<Self, AnalysisOptionsError> {
         options.validate()?;
         let mut ids = HashMap::<Vec<u8>, usize>::new();
         let mut proteins = Vec::<Vec<u8>>::new();
@@ -767,7 +783,7 @@ impl Alignment {
         }
         let distinct_proteins = proteins.len();
         let (proteins, members, clustering_alignments) = if options.cluster_similar {
-            crate::protein_clusters::cluster(proteins, members)
+            crate::protein_clusters::cluster(proteins, members, clustering_progress)
         } else {
             (proteins, members, 0)
         };

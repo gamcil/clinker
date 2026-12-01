@@ -299,8 +299,16 @@ async function analyseFiles(files, workflow) {
         progress: settings.clusterSimilar ? "indeterminate" : 0,
       });
     },
+    onClusteringProgress: ({ completed, total, representatives, alignments }) => {
+      if (completed === total) {
+        setRunStep("clustering", "complete", `Clustered ${total.toLocaleString()} proteins into ${representatives.toLocaleString()} representatives (${alignments.toLocaleString()} verification alignments).`);
+      } else {
+        setRunStep("clustering", "active", `Clustered ${completed.toLocaleString()} of ${total.toLocaleString()} distinct proteins…`, {
+          progress: progressPercent(completed, total),
+        });
+      }
+    },
     onPrefilterProgress: (processed, total) => {
-      if (settings.clusterSimilar) setRunStep("clustering", "complete", "Clustered similar proteins");
       const progress = progressPercent(processed, total);
       setRunStep(
         "prefilter",

@@ -56,7 +56,7 @@ self.onmessage = async ({ data }) => {
     } else if (data.type === "parse-finish") {
       if (!fileParser) throw new Error("file parser has not been started");
       const filterProgress = progress => self.postMessage({
-        type: "filter-progress",
+        type: progress.stage === "clustering" ? "clustering-progress" : "filter-progress",
         ...progress,
       });
       const parsed = fileParser.finish(filterProgress);

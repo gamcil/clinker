@@ -56,6 +56,22 @@ test('optional protein clustering combines near-identical sequences and records 
   assert.doesNotThrow(() => open_session(jsonSession(result.analysisSession)));
 });
 
+test('clustering reports incremental progress and final counts before filtering', () => {
+  const a = 'MSTAVKDLGYRQPEFNVWCMSTAVKDLGYRQPEFNVWC';
+  const b = `${a.slice(0, 20)}A${a.slice(21)}`;
+  const parser = new BrowserFileParser({ ...settings, enabled: true, clusterSimilar: true });
+  try {
+    parser.parse_file(genbank('a.gbk', a));
+    parser.parse_file(genbank('b.gbk', b));
+    const events = [];
+    parser.finish(event => events.push(event));
+    const clustering = events.filter(event => event.stage === 'clustering');
+    assert.deepEqual(clustering.map(event => event.completed), [0, 1, 2]);
+    assert.deepEqual(clustering.at(-1), { stage: 'clustering', completed: 2, total: 2, representatives: 1, alignments: 1 });
+    assert.ok(events.findIndex(event => event.stage === 'filter') > events.indexOf(clustering.at(-1)));
+  } finally { parser.free(); }
+});
+
 test('incremental WASM parsing and post-processing preserve mixed-format input order', () => {
   const parsed = parse([
     { name: 'features.gff3', bytes: fixture('features.gff3') },

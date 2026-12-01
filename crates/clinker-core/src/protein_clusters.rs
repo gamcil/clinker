@@ -11,7 +11,9 @@ const KMER_SIZE: usize = 5;
 pub(crate) fn cluster(
     proteins: Vec<Vec<u8>>,
     members: Vec<Vec<GeneRef>>,
+    mut progress: impl FnMut(usize, usize, usize, usize),
 ) -> (Vec<Vec<u8>>, Vec<Vec<GeneRef>>, usize) {
+    let total = proteins.len();
     let mut verification_alignments = 0;
     let mut representatives: Vec<Vec<u8>> = Vec::new();
     let mut groups: Vec<Vec<GeneRef>> = Vec::new();
@@ -21,7 +23,8 @@ pub(crate) fn cluster(
     let mut aligner: Option<ProteinAligner> = None;
     let mut query_capacity = 0;
     let mut target_capacity = 0;
-    for (protein, genes) in proteins.into_iter().zip(members) {
+    progress(0, total, 0, 0);
+    for (processed, (protein, genes)) in proteins.into_iter().zip(members).enumerate() {
         let words = distinct_kmers::<u32>(&protein, KMER_SIZE);
         for word in &words {
             if let Some(candidates) = index.get(word) {
@@ -78,6 +81,12 @@ pub(crate) fn cluster(
             groups.push(genes);
             counts.push(0);
         }
+        progress(
+            processed + 1,
+            total,
+            representatives.len(),
+            verification_alignments,
+        );
     }
     for group in &mut groups {
         group.sort_unstable();
@@ -103,6 +112,7 @@ mod tests {
         let (representatives, members, comparisons) = cluster(
             vec![a.clone(), b.clone(), c.clone()],
             vec![vec![gene(0)], vec![gene(1)], vec![gene(2)]],
+            |_, _, _, _| {},
         );
         assert_eq!(representatives, vec![a.clone(), c.clone()]);
         assert_eq!(members, vec![vec![gene(0), gene(1)], vec![gene(2)]]);
@@ -110,6 +120,7 @@ mod tests {
         let (extended, groups, _) = cluster(
             vec![a, b.clone(), c, b],
             vec![vec![gene(0)], vec![gene(1)], vec![gene(2)], vec![gene(3)]],
+            |_, _, _, _| {},
         );
         assert_eq!(extended, representatives);
         assert_eq!(groups[0], vec![gene(0), gene(1), gene(3)]);
