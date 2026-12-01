@@ -1,9 +1,9 @@
-import { MATCH_COLUMN_NAMES, MATCH_COLUMN_TYPES } from './match-columns.mjs?v=97adc00efc41869f';
-import { parseProjectStream } from './project-stream.mjs?v=97adc00efc41869f';
-import { validateTree } from './tree.mjs?v=97adc00efc41869f';
+import { MATCH_COLUMN_NAMES, MATCH_COLUMN_TYPES } from './match-columns.mjs?v=dab104d602a239d7';
+import { parseProjectStream } from './project-stream.mjs?v=dab104d602a239d7';
+import { validateTree } from './tree.mjs?v=dab104d602a239d7';
 const loadFflate = () => import(
   typeof process !== 'undefined' && process.versions?.node
-    ? 'fflate' : new URL('../vendor/fflate/fflate.mjs?v=97adc00efc41869f', import.meta.url).href,
+    ? 'fflate' : new URL('../vendor/fflate/fflate.mjs?v=dab104d602a239d7', import.meta.url).href,
 );
 
 export const PROJECT_FORMAT = 'clinker-project';
@@ -269,7 +269,7 @@ export function createCompactProjectStream(figure, analysis, extensions = {}, ba
     yield encoder.encode('}');
   }
   async function* archive() {
-    const { Zip, ZipDeflate } = await loadFflate();
+    const { Zip, ZipDeflate, ZipPassThrough, Inflate } = await loadFflate();
     const queue = [];
     const zip = new Zip((error, data) => { if (error) throw error; if (data.length) queue.push(data); });
     const entries = [
@@ -278,8 +278,23 @@ export function createCompactProjectStream(figure, analysis, extensions = {}, ba
       ...names.map(name => [`links/${name}.bin`, (function* () { yield* base.columnChunks(name); })()]),
     ];
     for (const [name, chunks] of entries) {
-      const entry = new ZipDeflate(name, { level: 1 });
+      // fflate's streaming deflater can emit references to its initial zeroed
+      // history for sparse integer columns. Store these columns without deflate.
+      const integerColumn = MATCH_COLUMN_NAMES.some(column => MATCH_COLUMN_TYPES[column] === Uint32Array && name === `links/${column}.bin`);
+      const entry = integerColumn ? new ZipPassThrough(name) : new ZipDeflate(name, { level: 1 });
       zip.add(entry);
+      if (!integerColumn) {
+        // Never finish a download with a broken compressed entry.
+        const emit = entry.ondata;
+        const inflate = new Inflate(() => {});
+        entry.ondata = (error, data, final) => {
+          if (!error) {
+            try { inflate.push(data, final); }
+            catch (cause) { error = new Error('Could not compress project data safely.', { cause }); }
+          }
+          emit(error, data, final);
+        };
+      }
       while (queue.length) yield queue.shift();
       for await (const chunk of chunks) {
         entry.push(chunk);
@@ -347,7 +362,7 @@ async function readProjectArchive(file, { signal } = {}) {
     }
     entry.ondata = (error, chunk, final) => {
       if (failure) return;
-      if (error) { failure = error; return; }
+      if (error) { failure = new Error('Project archive is corrupted or incomplete (decompression failed).', { cause: error }); return; }
       for (const byte of chunk) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 255];
       if (values) {
         let data = chunk;
@@ -383,8 +398,12 @@ async function readProjectArchive(file, { signal } = {}) {
     for (;;) {
       signal?.throwIfAborted();
       const { value, done } = await reader.read();
-      if (done) { unzip.push(new Uint8Array(), true); break; }
-      unzip.push(value);
+      try {
+        if (done) { unzip.push(new Uint8Array(), true); break; }
+        unzip.push(value);
+      } catch (error) {
+        throw new Error('Project archive is corrupted or incomplete (decompression failed).', { cause: error });
+      }
       if (failure) throw failure;
     }
   } finally { reader.releaseLock(); }

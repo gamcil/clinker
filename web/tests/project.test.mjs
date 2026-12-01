@@ -85,6 +85,25 @@ test('project export streams bounded chunks and supports cancellation', async ()
   const directory = view.getUint32(damaged.length - 22 + 16, true);
   view.setUint32(directory + 16, view.getUint32(directory + 16, true) ^ 1, true);
   await assert.rejects(parseProjectFile(new Blob([damaged])), /checksum mismatch/);
+  const brokenStream = archive.slice();
+  const streamView = new DataView(brokenStream.buffer);
+  let at = directory, found = false;
+  while (streamView.getUint32(at, true) === 0x02014b50) {
+    const nameLength = streamView.getUint16(at + 28, true);
+    const extraLength = streamView.getUint16(at + 30, true);
+    const commentLength = streamView.getUint16(at + 32, true);
+    const name = new TextDecoder().decode(brokenStream.subarray(at + 46, at + 46 + nameLength));
+    if (name === 'links/identity.bin') {
+      const local = streamView.getUint32(at + 42, true);
+      const dataStart = local + 30 + streamView.getUint16(local + 26, true) + streamView.getUint16(local + 28, true);
+      brokenStream[dataStart] = 0xff;
+      found = true;
+      break;
+    }
+    at += 46 + nameLength + extraLength + commentLength;
+  }
+  assert.ok(found);
+  await assert.rejects(parseProjectFile(new Blob([brokenStream])), /corrupted or incomplete/);
   reads = 0;
   const cancelled = createCompactProjectStream(figure, saved.analysis, {}, base).getReader();
   await cancelled.read();
