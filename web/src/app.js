@@ -280,7 +280,7 @@ async function analyseFiles(files, workflow) {
   const { settings, useFileOrder, groupDefinitions } = await runInputs.readOptions(workflow);
   workflow.throwIfCancelled();
   const identity = settings.identityCutoff;
-  showRunSteps({ includePrefilter: settings.enabled });
+  showRunSteps({ includePrefilter: settings.enabled || settings.clusterSimilar });
   setRunStep("parse", "active", `Parsing 0 of ${files.length} files…`, { progress: 0 });
   const parsed = await parseInputFiles(files, settings, {
     onProgress: (processed, total) => {
@@ -294,7 +294,7 @@ async function analyseFiles(files, workflow) {
         "complete",
         `Parsed ${files.length} ${files.length === 1 ? "file" : "files"}`,
       );
-      setRunStep("prefilter", "active", "Selecting candidate alignments…", {
+      setRunStep("prefilter", "active", settings.clusterSimilar ? "Clustering similar proteins…" : "Selecting candidate alignments…", {
         progress: 0,
       });
     },
@@ -317,12 +317,12 @@ async function analyseFiles(files, workflow) {
     `Parsed ${files.length} ${files.length === 1 ? "file" : "files"} · ${parsed.proteins.length.toLocaleString()} genes`,
   );
   const { possiblePairs: possibleAlignments, plannedPairs: plannedAlignments } = parsed.alignmentCounts;
-  if (settings.enabled) {
-    setRunStep(
-      "prefilter",
-      "complete",
-      prefilterResult(plannedAlignments, possibleAlignments),
-    );
+  if (settings.enabled || settings.clusterSimilar) {
+    const clusterSummary = settings.clusterSimilar
+      ? `Clustered ${parsed.alignmentCounts.distinctProteins.toLocaleString()} proteins into ${parsed.alignmentCounts.representatives.toLocaleString()} representatives (${parsed.alignmentCounts.clusteringAlignments.toLocaleString()} verification alignments).`
+      : '';
+    setRunStep("prefilter", "complete", [clusterSummary,
+      settings.enabled ? prefilterResult(plannedAlignments, possibleAlignments) : ''].filter(Boolean).join(' '));
   }
   setRunStep("align", "active", "Aligning genes… 0%", { progress: 0 });
   const alignmentResult = settings.noAlign
@@ -401,7 +401,7 @@ async function analyseFiles(files, workflow) {
   const retainedLinkCount = result.retainedLinkCount;
   const plotData = result.plotData;
   if (resolvedRunTree) plotData.tree = bindInputTree(resolvedRunTree, plotData.clusters, settings.genbank.asSeparateClusters);
-  const summary = `Analysis complete · ${plotData.clusters.length.toLocaleString()} clusters · ${result.retainedLinkCount.toLocaleString()} retained links`;
+  const summary = `Analysis complete · ${plotData.clusters.length.toLocaleString()} clusters · ${result.retainedLinkCount.toLocaleString()} retained links${settings.clusterSimilar ? ' · approximate protein scores' : ''}`;
   setRunStep(
     "groups",
     "complete",

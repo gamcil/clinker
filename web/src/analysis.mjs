@@ -27,7 +27,7 @@ export function parseInputFiles(
       if (settled) return;
       try {
         if (nextFileIndex === files.length) {
-          if (settings.enabled) onPrefilterStart();
+          if (settings.enabled || settings.clusterSimilar) onPrefilterStart();
           worker.postMessage({ type: "parse-finish" });
           return;
         }

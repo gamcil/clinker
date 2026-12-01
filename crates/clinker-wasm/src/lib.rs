@@ -68,6 +68,8 @@ struct BrowserAnalysisSettings {
     enabled: bool,
     #[serde(default)]
     no_align: bool,
+    #[serde(default)]
+    cluster_similar: bool,
     kmer_size: usize,
     min_shared_kmers: usize,
     identity_cutoff: f32,
@@ -81,6 +83,7 @@ impl BrowserAnalysisSettings {
             AlignmentSettings::Skipped
         } else {
             AlignmentSettings::Aligned {
+                cluster_similar: self.cluster_similar,
                 prefilter: self.enabled.then_some(KmerPrefilter {
                     kmer_size: self.kmer_size,
                     min_shared_kmers: self.min_shared_kmers,
@@ -790,6 +793,7 @@ where
         0,
         AnalysisOptions {
             identity_cutoff: prefilter.identity_cutoff,
+            cluster_similar: prefilter.cluster_similar && !prefilter.no_align,
             prefilter: (prefilter.enabled && !prefilter.no_align).then_some(KmerPrefilter {
                 kmer_size: prefilter.kmer_size,
                 min_shared_kmers: prefilter.min_shared_kmers,

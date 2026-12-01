@@ -71,6 +71,12 @@ alignment metadata can still be opened and exported, but require `--reanalyse` b
 changing settings. Their previous filtering history cannot be recovered;
 reanalysis defaults to no prefilter unless one is requested.
 
+`--cluster-similar` is an experimental speed option: proteins with at least 95%
+identity to an earlier representative reuse its comparisons. All genes remain
+in the output, but link scores and threshold decisions are approximate, including
+scores between members of the same group. The setting is saved in sessions;
+use `--reanalyse --no-cluster-similar` to return to exact comparisons.
+
 Output filenames and directories are checked before analysis. Destinations must
 be distinct from each other and from input files. Existing exports require
 `--force`; output symlinks and read-only files are rejected. Updating an existing

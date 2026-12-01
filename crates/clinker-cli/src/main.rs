@@ -38,6 +38,14 @@ struct Args {
     #[arg(long, conflicts_with = "no_align")]
     prefilter: bool,
 
+    /// Cluster proteins at 95% identity before comparison; scores are approximate.
+    #[arg(long, conflicts_with = "no_align")]
+    cluster_similar: bool,
+
+    /// Disable saved protein clustering when reanalysing.
+    #[arg(long, conflicts_with_all = ["cluster_similar", "no_align"])]
+    no_cluster_similar: bool,
+
     /// Disable the saved approximate prefilter when reanalysing a session.
     #[arg(long, conflicts_with_all = ["prefilter", "no_align"])]
     no_prefilter: bool,
@@ -139,11 +147,19 @@ fn alignment_settings(args: &Args, saved: Option<AlignmentSettings>) -> Alignmen
     if args.no_align {
         return AlignmentSettings::Skipped;
     }
-    if !args.reanalyse && !args.prefilter && !args.no_prefilter {
-        return saved.unwrap_or(AlignmentSettings::Aligned { prefilter: None });
+    if !args.reanalyse
+        && !args.prefilter
+        && !args.no_prefilter
+        && !args.cluster_similar
+        && !args.no_cluster_similar
+    {
+        return saved.unwrap_or(AlignmentSettings::Aligned {
+            prefilter: None,
+            cluster_similar: false,
+        });
     }
     let inherited = match saved {
-        Some(AlignmentSettings::Aligned { prefilter }) => prefilter,
+        Some(AlignmentSettings::Aligned { prefilter, .. }) => prefilter,
         _ => None,
     };
     let prefilter = if args.no_prefilter {
@@ -163,7 +179,18 @@ fn alignment_settings(args: &Args, saved: Option<AlignmentSettings>) -> Alignmen
     } else {
         inherited
     };
-    AlignmentSettings::Aligned { prefilter }
+    AlignmentSettings::Aligned {
+        prefilter,
+        cluster_similar: !args.no_cluster_similar
+            && (args.cluster_similar
+                || matches!(
+                    saved,
+                    Some(AlignmentSettings::Aligned {
+                        cluster_similar: true,
+                        ..
+                    })
+                )),
+    }
 }
 
 fn main() -> std::process::ExitCode {
@@ -359,8 +386,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 "pairs_skipped_before_alignment": stats
                     .counts
                     .possible_pairs
-                    .saturating_sub(stats.aligned_pairs as u64),
+                    .saturating_sub(stats.counts.planned_pairs),
                 "alignments_performed": stats.aligned_pairs,
+                "distinct_proteins": stats.counts.distinct_proteins,
+                "representatives": stats.counts.representatives,
+                "clustering_alignments": stats.counts.clustering_alignments,
             })
         });
         eprintln!(

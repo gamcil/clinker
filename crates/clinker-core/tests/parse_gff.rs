@@ -251,7 +251,10 @@ fn large_absolute_coordinates_survive_parsing_arrangement_and_project_round_trip
         let session = AnalysisSession::new(
             analysis,
             0.3,
-            clinker_core::AlignmentSettings::Aligned { prefilter: None },
+            clinker_core::AlignmentSettings::Aligned {
+                prefilter: None,
+                cluster_similar: false,
+            },
             Vec::new(),
         )
         .unwrap();

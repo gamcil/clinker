@@ -19,6 +19,7 @@ mod plot_data;
 mod prefilter;
 mod project;
 mod protein;
+mod protein_clusters;
 mod session;
 mod synteny;
 mod validation;

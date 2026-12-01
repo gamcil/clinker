@@ -40,6 +40,22 @@ function expandedLinks(session) {
   return links.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
 }
 
+test('optional protein clustering combines near-identical sequences and records the setting', () => {
+  const a = 'MSTAVKDLGYRQPEFNVWCMSTAVKDLGYRQPEFNVWC';
+  const b = `${a.slice(0, 20)}A${a.slice(21)}`;
+  const options = { ...settings, clusterSimilar: true };
+  const parsed = parse([genbank('a.gbk', a), genbank('b.gbk', b)], options);
+  assert.equal(parsed.alignmentCounts.distinctProteins, 2);
+  assert.equal(parsed.alignmentCounts.representatives, 1);
+  assert.equal(parsed.alignmentCounts.clusteringAlignments, 1);
+  assert.deepEqual([...parsed.members.genes], [0, 1]);
+  const links = { query: [0], target: [0], identity: [1], similarity: [1] };
+  const result = post_process_columns(parsed.layout, parsed.proteins, links, parsed.members, [], options, true, () => {});
+  assert.equal(result.analysisSession.alignment.cluster_similar, true);
+  assert.equal(expandedLinks(result.analysisSession).length, 1);
+  assert.doesNotThrow(() => open_session(jsonSession(result.analysisSession)));
+});
+
 test('incremental WASM parsing and post-processing preserve mixed-format input order', () => {
   const parsed = parse([
     { name: 'features.gff3', bytes: fixture('features.gff3') },
@@ -176,13 +192,13 @@ test('alignment workers reuse buffers for successive Cartesian and selected batc
     }
     const parsed = parse([genbank('a.gbk', 'MSTAVKLMDEFGH'), genbank('b.gbk', 'MSTAVKLMDEFGH')]);
     assert.deepEqual(parsed.alignmentBatches, [{ kind: 'cartesian', query: { start: 0, end: 1 }, target: { start: 0, end: 1 } }]);
-    assert.deepEqual(parsed.alignmentCounts, { possiblePairs: 1, plannedPairs: 1, batchCount: 1 });
+    assert.deepEqual(parsed.alignmentCounts, { possiblePairs: 1, plannedPairs: 1, batchCount: 1, distinctProteins: 1, representatives: 1, clusteringAlignments: 0 });
     assert.throws(() => worker.analyse_batch(parsed.proteins, { kind: 'selected', pairs: { start: 0, end: 1 } }, [], 0.3, () => {}), /out of bounds/);
     const filtered = parse([genbank('a.gbk', 'MSTAVKLMDEFGH'), genbank('b.gbk', 'MSTAVKLMDEFGH')], { ...settings, enabled: true });
     assert.deepEqual(filtered.alignmentBatches, [{ kind: 'selected', pairs: { start: 0, end: 1 } }]);
-    assert.deepEqual(filtered.alignmentCounts, { possiblePairs: 1, plannedPairs: 1, batchCount: 1 });
+    assert.deepEqual(filtered.alignmentCounts, { possiblePairs: 1, plannedPairs: 1, batchCount: 1, distinctProteins: 1, representatives: 1, clusteringAlignments: 0 });
     const rejected = parse([genbank('a.gbk', 'MSTAVKLMDEFGH'), genbank('b.gbk', 'QQQQQQQQQQQQQ')], { ...settings, enabled: true });
-    assert.deepEqual(rejected.alignmentCounts, { possiblePairs: 1, plannedPairs: 0, batchCount: 0 });
+    assert.deepEqual(rejected.alignmentCounts, { possiblePairs: 1, plannedPairs: 0, batchCount: 0, distinctProteins: 2, representatives: 2, clusteringAlignments: 0 });
   } finally { worker.free(); }
 });
 

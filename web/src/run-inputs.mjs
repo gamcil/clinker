@@ -15,6 +15,7 @@ export function mountRunInputs(container, { onChange, onInputsChanged, onError }
   const identityInput = container.querySelector("#identity");
   const prefilterInput = container.querySelector("#prefilter");
   const prefilterOptions = container.querySelector("#prefilter-options");
+  const clusterSimilarInput = container.querySelector("#cluster-similar");
   const noAlignInput = container.querySelector("#no-align");
   const fileOrderInput = container.querySelector("#file-order");
   const kmerSizeInput = container.querySelector("#kmer-size");
@@ -35,6 +36,7 @@ export function mountRunInputs(container, { onChange, onInputsChanged, onError }
 
   function syncPrefilterControls() {
     prefilterInput.disabled = noAlignInput.disabled || noAlignInput.checked;
+    clusterSimilarInput.disabled = noAlignInput.disabled || noAlignInput.checked;
     fileOrderInput.disabled = noAlignInput.disabled || noAlignInput.checked;
     const prefilterDisabled = prefilterInput.disabled || !prefilterInput.checked;
     kmerSizeInput.disabled = prefilterDisabled;
@@ -429,7 +431,7 @@ export function mountRunInputs(container, { onChange, onInputsChanged, onError }
       throw new Error("Minimum shared k-mers must be a positive whole number.");
     }
     const settings = {
-      enabled, noAlign: noAlignInput.checked, kmerSize, minSharedKmers, identityCutoff,
+      enabled, noAlign: noAlignInput.checked, clusterSimilar: clusterSimilarInput.checked && !noAlignInput.checked, kmerSize, minSharedKmers, identityCutoff,
       genbank: { ranges: collectRecordRanges(), asSeparateClusters: separateRecordsInput.checked, setOrigin: !keepOriginInput.checked },
     };
     const useFileOrder = settings.noAlign || fileOrderInput.checked;

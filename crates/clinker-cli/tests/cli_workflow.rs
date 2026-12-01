@@ -304,6 +304,35 @@ fn sessions_extend_and_export_restorable_projects_figures_and_escaped_csv() {
 }
 
 #[test]
+fn clustered_sessions_can_be_extended_after_reopening() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    genbank(root);
+    succeeds(
+        root,
+        &[
+            "input.gbk",
+            "--session",
+            "session.json",
+            "--cluster-similar",
+        ],
+    );
+    succeeds(root, &["input.gbk", "--session", "session.json"]);
+    let saved = session(root);
+    assert_eq!(saved.analysis.clusters.len(), 2);
+    assert_eq!(saved.analysis.links.link_count(0).unwrap(), 1);
+    assert!(matches!(
+        saved.alignment(),
+        Some(AlignmentSettings::Aligned {
+            cluster_similar: true,
+            ..
+        })
+    ));
+    succeeds(root, &["input.gbk", "--session", "session.json"]);
+    assert_eq!(session(root).analysis.links.link_count(0).unwrap(), 3);
+}
+
+#[test]
 fn session_settings_are_inherited_and_changes_rebuild_all_comparisons() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
@@ -326,6 +355,7 @@ fn session_settings_are_inherited_and_changes_rebuild_all_comparisons() {
     assert_eq!(
         saved.alignment(),
         Some(AlignmentSettings::Aligned {
+            cluster_similar: false,
             prefilter: Some(KmerPrefilter {
                 kmer_size: 5,
                 min_shared_kmers: 8
@@ -364,7 +394,10 @@ fn session_settings_are_inherited_and_changes_rebuild_all_comparisons() {
     assert_eq!(rebuilt.identity_cutoff(), 0.8);
     assert_eq!(
         rebuilt.alignment(),
-        Some(AlignmentSettings::Aligned { prefilter: None })
+        Some(AlignmentSettings::Aligned {
+            prefilter: None,
+            cluster_similar: false
+        })
     );
     succeeds(
         root,

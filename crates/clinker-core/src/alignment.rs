@@ -18,6 +18,8 @@ pub struct AnalysisOptions {
     pub identity_cutoff: f32,
     /// Optional approximate candidate selection before alignment.
     pub prefilter: Option<KmerPrefilter>,
+    /// Approximate comparisons using 95%-identity protein representatives.
+    pub cluster_similar: bool,
 }
 
 #[derive(Debug, Error)]
@@ -58,6 +60,7 @@ impl Default for AnalysisOptions {
         Self {
             identity_cutoff: 0.30,
             prefilter: None,
+            cluster_similar: false,
         }
     }
 }
@@ -170,6 +173,9 @@ pub struct AlignmentCounts {
     pub possible_pairs: u64,
     pub planned_pairs: u64,
     pub batch_count: usize,
+    pub distinct_proteins: usize,
+    pub representatives: usize,
+    pub clustering_alignments: usize,
 }
 
 #[derive(Debug, Default)]
@@ -201,6 +207,7 @@ impl ProteinBatchAligner {
         AnalysisOptions {
             identity_cutoff,
             prefilter: None,
+            cluster_similar: false,
         }
         .validate()?;
         let mut result = ProteinBatchResult::default();
@@ -758,6 +765,12 @@ impl Alignment {
             }
             preceding += size;
         }
+        let distinct_proteins = proteins.len();
+        let (proteins, members, clustering_alignments) = if options.cluster_similar {
+            crate::protein_clusters::cluster(proteins, members)
+        } else {
+            (proteins, members, 0)
+        };
         let members = SequenceMemberships::from_groups(members);
         let sequences: Vec<_> = proteins.iter().map(Vec::as_slice).collect();
         let groups: Vec<_> = (0..proteins.len()).collect();
@@ -823,6 +836,9 @@ impl Alignment {
             possible_pairs,
             planned_pairs,
             batch_count: batches.len(),
+            distinct_proteins,
+            representatives: proteins.len(),
+            clustering_alignments,
         };
         Ok(Self {
             proteins,

@@ -13,16 +13,24 @@ pub const ANALYSIS_SESSION_VERSION: u32 = 1;
 #[serde(tag = "mode", rename_all = "camelCase", deny_unknown_fields)]
 pub enum AlignmentSettings {
     Skipped,
-    Aligned { prefilter: Option<KmerPrefilter> },
+    Aligned {
+        prefilter: Option<KmerPrefilter>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        cluster_similar: bool,
+    },
 }
 
 impl AlignmentSettings {
     pub fn options(self, identity_cutoff: f32) -> Option<AnalysisOptions> {
         match self {
             Self::Skipped => None,
-            Self::Aligned { prefilter } => Some(AnalysisOptions {
+            Self::Aligned {
+                prefilter,
+                cluster_similar,
+            } => Some(AnalysisOptions {
                 identity_cutoff,
                 prefilter,
+                cluster_similar,
             }),
         }
     }
@@ -32,8 +40,15 @@ impl AlignmentSettings {
             identity_cutoff,
             prefilter: match self {
                 Self::Skipped => None,
-                Self::Aligned { prefilter } => prefilter,
+                Self::Aligned { prefilter, .. } => prefilter,
             },
+            cluster_similar: matches!(
+                self,
+                Self::Aligned {
+                    cluster_similar: true,
+                    ..
+                }
+            ),
         }
         .validate()
     }
@@ -225,7 +240,10 @@ ORIGIN
         let expected = AnalysisSession::new(
             analysis,
             0.3,
-            crate::AlignmentSettings::Aligned { prefilter: None },
+            crate::AlignmentSettings::Aligned {
+                prefilter: None,
+                cluster_similar: false,
+            },
             vec![GeneGroupDefinition {
                 label: "Example".into(),
                 genes: vec!["first".into()],
@@ -246,6 +264,7 @@ ORIGIN
             Err(SessionError::InconsistentAlignment)
         ));
         inconsistent.alignment = Some(crate::AlignmentSettings::Aligned {
+            cluster_similar: false,
             prefilter: Some(crate::KmerPrefilter {
                 kmer_size: 0,
                 min_shared_kmers: 3,
@@ -340,7 +359,10 @@ ORIGIN
         let original = AnalysisSession::new(
             analysis,
             0.3,
-            crate::AlignmentSettings::Aligned { prefilter: None },
+            crate::AlignmentSettings::Aligned {
+                prefilter: None,
+                cluster_similar: false,
+            },
             Vec::new(),
         )
         .unwrap();
