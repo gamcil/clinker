@@ -99,7 +99,9 @@ impl SequenceMatches {
             }
         }
         let mut gene_set = vec![None; genes.len()];
+        let mut set_members = Vec::with_capacity(self.members.offsets().len() - 1);
         for (set, members) in self.members.iter().enumerate() {
+            let mut indexed_members = Vec::with_capacity(members.len());
             for gene in members {
                 let index = *positions
                     .get(gene)
@@ -109,7 +111,9 @@ impl SequenceMatches {
                         "gene appears in multiple memberships",
                     ));
                 }
+                indexed_members.push((gene.cluster, index));
             }
+            set_members.push(indexed_members);
         }
         let mut outgoing = vec![Vec::<(usize, f32)>::new(); self.members.offsets().len() - 1];
         for i in 0..self.query.len() {
@@ -134,15 +138,14 @@ impl SequenceMatches {
                     if score == 0.0 {
                         continue;
                     }
-                    let members = &self.members[target_set];
-                    let start = members.partition_point(|gene| gene.cluster <= query_cluster);
-                    for target in &members[start..] {
-                        let target_index = positions[target];
-                        if score > query_best[target.cluster] {
-                            if query_best[target.cluster] == 0.0 {
-                                touched_clusters.push(target.cluster);
+                    let members = &set_members[target_set];
+                    let start = members.partition_point(|&(cluster, _)| cluster <= query_cluster);
+                    for &(target_cluster, target_index) in &members[start..] {
+                        if score > query_best[target_cluster] {
+                            if query_best[target_cluster] == 0.0 {
+                                touched_clusters.push(target_cluster);
                             }
-                            query_best[target.cluster] = score;
+                            query_best[target_cluster] = score;
                         }
                         if score > target_best[target_index] {
                             if target_best[target_index] == 0.0 {
