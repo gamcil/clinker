@@ -97,24 +97,18 @@ impl ClinkerProject {
 
     pub fn from_archive<R: Read + Seek>(reader: R) -> Result<Self, ProjectError> {
         let mut zip = ZipArchive::new(reader)?;
-        let expected = [
-            "manifest.json",
-            "project.json",
-            "links/geneClusterRanks.bin",
-            "links/setOffsets.bin",
-            "links/setGenes.bin",
-            "links/querySet.bin",
-            "links/targetSet.bin",
-            "links/identity.bin",
-            "links/similarity.bin",
-        ];
+        let expected: std::collections::HashSet<String> = ["manifest.json", "project.json"]
+            .into_iter()
+            .map(str::to_owned)
+            .chain(crate::MATCH_COLUMN_NAMES.map(|name| format!("links/{name}.bin")))
+            .collect();
         let mut names = std::collections::HashSet::new();
         if zip.len() != expected.len() {
             return Err(ProjectError::UnsupportedProject);
         }
         for index in 0..zip.len() {
             let entry = zip.by_index(index)?;
-            if !expected.contains(&entry.name()) || !names.insert(entry.name().to_owned()) {
+            if !expected.contains(entry.name()) || !names.insert(entry.name().to_owned()) {
                 return Err(ProjectError::UnsupportedProject);
             }
         }
