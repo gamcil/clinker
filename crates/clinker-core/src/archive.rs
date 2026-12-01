@@ -12,9 +12,7 @@ impl ClinkerProject {
     pub fn write_archive<W: Write + Seek>(&self, writer: W) -> Result<(), ProjectError> {
         self.validate()?;
         let matches = &self.analysis.analysis.links;
-        let (ranks, offsets, genes) = matches
-            .members
-            .to_columns(&self.analysis.analysis.clusters)
+        let columns = crate::MatchColumns::new(matches, &self.analysis.analysis.clusters)
             .map_err(|_| ProjectError::InvalidFigure)?;
         let base = matches
             .fingerprint(&self.analysis.analysis.clusters)
@@ -61,33 +59,32 @@ impl ClinkerProject {
         let mut zip = ZipWriter::new(writer);
         let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
         zip.start_file("manifest.json", options)?;
+        let lengths: serde_json::Map<String, Value> = columns
+            .integer_columns()
+            .iter()
+            .map(|(name, column)| (name.to_string(), json!(column.len())))
+            .chain(
+                columns
+                    .score_columns()
+                    .iter()
+                    .map(|(name, column)| (name.to_string(), json!(column.len()))),
+            )
+            .collect();
         serde_json::to_writer(
             &mut zip,
-            &json!({"format":"clinker-archive", "version":2, "columns": {
-            "geneClusterRanks": ranks.len(), "setOffsets": offsets.len(), "setGenes": genes.len(),
-            "querySet": matches.query.len(), "targetSet": matches.target.len(),
-            "identity": matches.identity.len(), "similarity": matches.similarity.len()
-        }, "linkBase":base}),
+            &json!({"format":"clinker-archive", "version":2,
+            "columns": lengths, "linkBase":base}),
         )?;
         zip.start_file("project.json", options)?;
         serde_json::to_writer(&mut zip, &metadata)?;
-        for (name, column) in [
-            ("geneClusterRanks", ranks.as_slice()),
-            ("setOffsets", offsets.as_slice()),
-            ("setGenes", genes.as_slice()),
-            ("querySet", matches.query.as_slice()),
-            ("targetSet", matches.target.as_slice()),
-        ] {
+        for (name, column) in columns.integer_columns() {
             zip.start_file(format!("links/{name}.bin"), options)?;
             for chunk in column.chunks(16384) {
                 let bytes: Vec<_> = chunk.iter().flat_map(|value| value.to_le_bytes()).collect();
                 zip.write_all(&bytes)?;
             }
         }
-        for (name, column) in [
-            ("identity", matches.identity.as_slice()),
-            ("similarity", matches.similarity.as_slice()),
-        ] {
+        for (name, column) in columns.score_columns() {
             zip.start_file(format!("links/{name}.bin"), options)?;
             for chunk in column.chunks(16384) {
                 let bytes: Vec<_> = chunk.iter().flat_map(|value| value.to_le_bytes()).collect();
@@ -161,15 +158,7 @@ impl ClinkerProject {
         let clusters: Vec<crate::Cluster> =
             serde_json::from_value(metadata["analysis"]["analysis"]["clusters"].clone())?;
         let mut columns = Vec::new();
-        for name in [
-            "geneClusterRanks",
-            "setOffsets",
-            "setGenes",
-            "querySet",
-            "targetSet",
-            "identity",
-            "similarity",
-        ] {
+        for name in crate::MATCH_COLUMN_NAMES {
             let count = manifest["columns"][name]
                 .as_u64()
                 .and_then(|n| usize::try_from(n).ok())

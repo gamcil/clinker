@@ -1,11 +1,8 @@
 // Incremental JSON parser for Clinker projects. Numeric columns are
 // accumulated in typed chunks; other values use ordinary JSON objects.
-const columns = new Map([
-  ["analysis.analysis.links.geneClusterRanks", Uint32Array], ["analysis.analysis.links.setOffsets", Uint32Array],
-  ["analysis.analysis.links.setGenes", Uint32Array], ["analysis.analysis.links.querySet", Uint32Array],
-  ["analysis.analysis.links.targetSet", Uint32Array],
-  ["analysis.analysis.links.identity", Float32Array], ["analysis.analysis.links.similarity", Float32Array],
-]);
+import { MATCH_COLUMN_TYPES } from './match-columns.mjs?v=97adc00efc41869f';
+
+const columns = new Map(Object.entries(MATCH_COLUMN_TYPES).map(([name, type]) => [`analysis.analysis.links.${name}`, type]));
 const PAGE_SIZE = 65536;
 const fail = () => { throw new SyntaxError("the selected file is not valid JSON"); };
 

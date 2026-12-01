@@ -511,7 +511,7 @@ impl SequenceMatches {
     /// Fingerprint the immutable match table in clustermap's column order.
     pub fn fingerprint(&self, clusters: &[Cluster]) -> Result<String, &'static str> {
         self.validate()?;
-        let (ranks, offsets, genes) = self.members.to_columns(clusters)?;
+        let columns = crate::MatchColumns::new(self, clusters)?;
         let ids: Vec<_> = clusters
             .iter()
             .enumerate()
@@ -532,22 +532,13 @@ impl SequenceMatches {
         add(serde_json::to_string(&ids)
             .map_err(|_| "invalid gene IDs")?
             .as_bytes());
-        for (name, column) in [
-            ("geneClusterRanks", ranks.as_slice()),
-            ("setOffsets", offsets.as_slice()),
-            ("setGenes", genes.as_slice()),
-            ("querySet", self.query.as_slice()),
-            ("targetSet", self.target.as_slice()),
-        ] {
+        for (name, column) in columns.integer_columns() {
             add(format!("{name}:{};", column.len()).as_bytes());
             for value in column {
                 add(&value.to_le_bytes());
             }
         }
-        for (name, column) in [
-            ("identity", self.identity.as_slice()),
-            ("similarity", self.similarity.as_slice()),
-        ] {
+        for (name, column) in columns.score_columns() {
             add(format!("{name}:{};", column.len()).as_bytes());
             for value in column {
                 add(&value.to_le_bytes());

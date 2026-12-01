@@ -667,24 +667,13 @@ fn encode_session(session: &AnalysisSession) -> Result<JsValue, JsValue> {
         .map_err(|error| JsValue::from_str(&format!("could not encode session: {error}")))?;
     let analysis = js_sys::Reflect::get(&value, &"analysis".into())?;
     let matches = &session.analysis.links;
-    let (gene_ranks, offsets, genes) = matches
-        .members
-        .to_columns(&session.analysis.clusters)
+    let columns = clinker_core::MatchColumns::new(matches, &session.analysis.clusters)
         .map_err(JsValue::from_str)?;
     let links = js_sys::Object::new();
-    for (name, column) in [
-        ("geneClusterRanks", gene_ranks.as_slice()),
-        ("setOffsets", offsets.as_slice()),
-        ("setGenes", genes.as_slice()),
-        ("querySet", matches.query.as_slice()),
-        ("targetSet", matches.target.as_slice()),
-    ] {
+    for (name, column) in columns.integer_columns() {
         js_sys::Reflect::set(&links, &name.into(), &js_sys::Uint32Array::from(column))?;
     }
-    for (name, column) in [
-        ("identity", matches.identity.as_slice()),
-        ("similarity", matches.similarity.as_slice()),
-    ] {
+    for (name, column) in columns.score_columns() {
         js_sys::Reflect::set(&links, &name.into(), &js_sys::Float32Array::from(column))?;
     }
     js_sys::Reflect::set(&analysis, &"links".into(), &links)?;

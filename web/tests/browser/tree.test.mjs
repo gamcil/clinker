@@ -1,3 +1,4 @@
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import { parseProjectFile } from '../../src/viewer/project.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -266,7 +267,7 @@ test('tree import, matching and edited project round-trips preserve the working 
   await page.waitForFunction(() => !document.querySelector('#edit-plot').disabled);
   assert.equal((await snapshot()).data.tree, undefined);
   const openProject = async contents => {
-    await page.locator('#clinker-file').setInputFiles({ name: 'tree-project.json', mimeType: 'application/json', buffer: Buffer.from(contents) });
+    await page.locator('#clinker-file').setInputFiles({ name: 'tree-project.clinker', mimeType: 'application/zip', buffer: Buffer.from(contents) });
     await page.waitForFunction(() => document.querySelector('#run-panel').hidden);
   };
   await openProject(bytes);
@@ -278,9 +279,11 @@ test('tree import, matching and edited project round-trips preserve the working 
   assert.equal(await page.locator('#plot-order').getAttribute('data-order'), 'computed');
   await chooseOrder('tree');
   assert.deepEqual((await snapshot()).data.tree, savedFigure.data.tree);
-  const invalidProject = structuredClone(saved);
+  const entries = unzipSync(new Uint8Array(bytes));
+  const invalidProject = JSON.parse(strFromU8(entries['project.json']));
   invalidProject.figure.data.tree.nodes[0].children.push('missing-node');
-  await page.locator('#clinker-file').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(invalidProject)) });
+  entries['project.json'] = strToU8(JSON.stringify(invalidProject));
+  await page.locator('#clinker-file').setInputFiles({ name: 'broken.clinker', mimeType: 'application/zip', buffer: Buffer.from(zipSync(entries)) });
   await page.waitForFunction(() => document.querySelector('#run-status').textContent.includes('Invalid tree'));
   assert.deepEqual((await snapshot()).data, savedFigure.data);
   assert.equal(await page.locator('#files').evaluate(input => input.files.length), 0);

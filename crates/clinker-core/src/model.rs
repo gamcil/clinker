@@ -18,7 +18,7 @@ pub struct Analysis {
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct MatchColumns {
+struct OwnedMatchColumns {
     gene_cluster_ranks: Vec<u32>,
     set_offsets: Vec<u32>,
     set_genes: Vec<u32>,
@@ -28,40 +28,72 @@ struct MatchColumns {
     similarity: Vec<f32>,
 }
 
+pub const MATCH_COLUMN_NAMES: [&str; 7] = [
+    "geneClusterRanks",
+    "setOffsets",
+    "setGenes",
+    "querySet",
+    "targetSet",
+    "identity",
+    "similarity",
+];
+
+/// Borrowed sequence-match columns used at serialization and renderer boundaries.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchColumns<'a> {
+    pub gene_cluster_ranks: Vec<u32>,
+    pub set_offsets: Vec<u32>,
+    pub set_genes: Vec<u32>,
+    pub query_set: &'a [u32],
+    pub target_set: &'a [u32],
+    pub identity: &'a [f32],
+    pub similarity: &'a [f32],
+}
+
+impl<'a> MatchColumns<'a> {
+    pub fn new(matches: &'a SequenceMatches, clusters: &[Cluster]) -> Result<Self, &'static str> {
+        let (gene_cluster_ranks, set_offsets, set_genes) = matches.members.to_columns(clusters)?;
+        Ok(Self {
+            gene_cluster_ranks,
+            set_offsets,
+            set_genes,
+            query_set: &matches.query,
+            target_set: &matches.target,
+            identity: &matches.identity,
+            similarity: &matches.similarity,
+        })
+    }
+
+    pub fn integer_columns(&self) -> [(&'static str, &[u32]); 5] {
+        [
+            (MATCH_COLUMN_NAMES[0], &self.gene_cluster_ranks),
+            (MATCH_COLUMN_NAMES[1], &self.set_offsets),
+            (MATCH_COLUMN_NAMES[2], &self.set_genes),
+            (MATCH_COLUMN_NAMES[3], self.query_set),
+            (MATCH_COLUMN_NAMES[4], self.target_set),
+        ]
+    }
+
+    pub fn score_columns(&self) -> [(&'static str, &[f32]); 2] {
+        [
+            (MATCH_COLUMN_NAMES[5], self.identity),
+            (MATCH_COLUMN_NAMES[6], self.similarity),
+        ]
+    }
+}
+
 impl Serialize for Analysis {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         #[derive(Serialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Columns<'a> {
-            gene_cluster_ranks: &'a [u32],
-            set_offsets: &'a [u32],
-            set_genes: &'a [u32],
-            query_set: &'a [u32],
-            target_set: &'a [u32],
-            identity: &'a [f32],
-            similarity: &'a [f32],
-        }
-        #[derive(Serialize)]
         struct Data<'a> {
             clusters: &'a [Cluster],
-            links: Columns<'a>,
+            links: MatchColumns<'a>,
         }
-        let (gene_cluster_ranks, set_offsets, set_genes) = self
-            .links
-            .members
-            .to_columns(&self.clusters)
-            .map_err(serde::ser::Error::custom)?;
         Data {
             clusters: &self.clusters,
-            links: Columns {
-                gene_cluster_ranks: &gene_cluster_ranks,
-                set_offsets: &set_offsets,
-                set_genes: &set_genes,
-                query_set: &self.links.query,
-                target_set: &self.links.target,
-                identity: &self.links.identity,
-                similarity: &self.links.similarity,
-            },
+            links: MatchColumns::new(&self.links, &self.clusters)
+                .map_err(serde::ser::Error::custom)?,
         }
         .serialize(serializer)
     }
@@ -72,7 +104,7 @@ impl<'de> Deserialize<'de> for Analysis {
         #[derive(Deserialize)]
         struct Data {
             clusters: Vec<Cluster>,
-            links: MatchColumns,
+            links: OwnedMatchColumns,
         }
         let Data { clusters, links } = Data::deserialize(deserializer)?;
         let members = SequenceMemberships::from_index_columns(

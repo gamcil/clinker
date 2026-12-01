@@ -1,6 +1,6 @@
 import { mountPlotSelectionToolbar } from '../vendor/clustermap/editor.mjs';
 import { createCompactProjectStream, validateProject } from './project.mjs';
-import { compactAnalysisLinks } from './compact-links.mjs';
+import { takeFactorisedMatches } from './compact-links.mjs';
 
 const DEFAULT_CONFIG = {
   cluster: { spacing: 10 },
@@ -99,7 +99,7 @@ export function createViewer({ plot, stage, editor, appearance = 'auto' }) {
     mount,
     loadProject(saved) {
       saved = validateProject(saved);
-      const base = compactAnalysisLinks(saved.analysis, globalThis.ClusterMap.FactorisedMatches);
+      const base = takeFactorisedMatches(saved.analysis, globalThis.ClusterMap.FactorisedMatches);
       if (!base) throw new Error('Invalid compact analysis links');
       if (saved[Symbol.for('clinker.project.archiveBase')]) {
         if (saved.figure.linkEdits.base !== base.fingerprint) throw new Error('Project link table does not match its figure');

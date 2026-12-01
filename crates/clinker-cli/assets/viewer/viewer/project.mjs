@@ -1,8 +1,9 @@
-import { parseProjectStream } from './project-stream.mjs?v=084fe5d86a485607';
-import { validateTree } from './tree.mjs?v=084fe5d86a485607';
+import { MATCH_COLUMN_NAMES, MATCH_COLUMN_TYPES } from './match-columns.mjs?v=97adc00efc41869f';
+import { parseProjectStream } from './project-stream.mjs?v=97adc00efc41869f';
+import { validateTree } from './tree.mjs?v=97adc00efc41869f';
 const loadFflate = () => import(
   typeof process !== 'undefined' && process.versions?.node
-    ? 'fflate' : new URL('../vendor/fflate/fflate.mjs?v=084fe5d86a485607', import.meta.url).href,
+    ? 'fflate' : new URL('../vendor/fflate/fflate.mjs?v=97adc00efc41869f', import.meta.url).href,
 );
 
 export const PROJECT_FORMAT = 'clinker-project';
@@ -134,24 +135,11 @@ function validatePlotData(data, analysis) {
   return clusters;
 }
 
-export function parseProject(text) {
-  let saved;
-  try { saved = JSON.parse(text); }
-  catch { throw new Error("the selected file is not valid JSON"); }
-  return validateProject(saved);
-}
-
 export async function parseProjectFile(file, { signal } = {}) {
   signal?.throwIfAborted();
   const signature = new Uint8Array(await file.slice(0, 2).arrayBuffer());
-  signal?.throwIfAborted();
-  if (signature[0] === 0x50 && signature[1] === 0x4b) return readProjectArchive(file, { signal });
-  let stream = file.stream();
-  if (signature[0] === 0x1f && signature[1] === 0x8b) {
-    if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot open gzip-compressed projects.');
-    stream = stream.pipeThrough(new DecompressionStream('gzip'));
-  }
-  return validateProject(await parseProjectStream(stream, { signal }));
+  if (signature[0] !== 0x50 || signature[1] !== 0x4b) throw new Error('Select a .clinker project archive.');
+  return readProjectArchive(file, { signal });
 }
 
 export async function parseProjectResponse(response, { signal } = {}) {
@@ -264,7 +252,7 @@ export function createCompactProjectStream(figure, analysis, extensions = {}, ba
   const fields = { ...extensions, analysis: session, proteinSequences: sequences };
   for (const key of ['format', 'version', 'data', 'config', 'state', 'figure']) delete fields[key];
   const encoder = new TextEncoder();
-  const names = ['geneClusterRanks', 'setOffsets', 'setGenes', 'querySet', 'targetSet', 'identity', 'similarity'];
+  const names = MATCH_COLUMN_NAMES;
   const lengths = base.columnLengths;
   if (!lengths || names.some(name => !Number.isSafeInteger(lengths[name]) || lengths[name] < 0 || lengths[name] * 4 >= 0xffffffff))
     throw new Error('Invalid project match columns');
@@ -338,7 +326,7 @@ async function readProjectArchive(file, { signal } = {}) {
     at = next;
   }
   if (checksums.size !== 9) throw new Error('Invalid project archive directory');
-  const names = ['geneClusterRanks', 'setOffsets', 'setGenes', 'querySet', 'targetSet', 'identity', 'similarity'];
+  const names = MATCH_COLUMN_NAMES;
   let manifest, metadata, failure;
   const files = new Set(), columns = {};
   const unzip = new Unzip(entry => {
@@ -346,14 +334,15 @@ async function readProjectArchive(file, { signal } = {}) {
     if (files.has(entry.name)) { failure = new Error('Duplicate project archive entry'); return; }
     files.add(entry.name);
     const name = entry.name;
-    const columnName = /^links\/(geneClusterRanks|setOffsets|setGenes|querySet|targetSet|identity|similarity)\.bin$/.exec(name)?.[1];
-    if (!columnName && name !== 'manifest.json' && name !== 'project.json') { failure = new Error('Unexpected project archive entry'); return; }
+    const columnName = /^links\/(\w+)\.bin$/.exec(name)?.[1];
+    const isColumn = Object.hasOwn(MATCH_COLUMN_TYPES, columnName);
+    if (!isColumn && name !== 'manifest.json' && name !== 'project.json') { failure = new Error('Unexpected project archive entry'); return; }
     let parts = [], offset = 0, values, width, remainder = new Uint8Array(), crc = 0xffffffff;
     if (!checksums.has(name)) { failure = new Error('Invalid project archive entry'); return; }
-    if (columnName) {
+    if (isColumn) {
       if (!manifest) { failure = new Error('Project manifest must precede link data'); return; }
       width = 4;
-      const Type = columnName === 'identity' || columnName === 'similarity' ? Float32Array : Uint32Array;
+      const Type = MATCH_COLUMN_TYPES[columnName];
       values = new Type(manifest.columns[columnName]);
     }
     entry.ondata = (error, chunk, final) => {

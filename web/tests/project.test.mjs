@@ -1,10 +1,9 @@
-import { gzipSync } from 'node:zlib';
 import { FactorisedMatches } from 'clustermap.js';
 import { parseTwoColumnCsv } from "../src/delimited.mjs";
 import { parseAnnotationTable } from "../src/annotation-import.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { similarityCsv, parseProject, displayedClusterOrder, createCompactProjectStream } from "../src/viewer/project.mjs";
+import { similarityCsv, validateProject, displayedClusterOrder, createCompactProjectStream } from "../src/viewer/project.mjs";
 
 test("CSV follows edited names, order and deleted clusters while retaining analysis indices", () => {
   const matrix = { count: 3, queryCoverage: [0.8, 0.8, 0.8], targetCoverage: [0.6, 0.6, 0.6] };
@@ -38,10 +37,10 @@ function project() {
 test('compact project rejects invalid figures and coordinates', () => {
   const invalid = project();
   invalid.figure.data.clusters[0].loci[0].genes[0].end = -1;
-  assert.throws(() => parseProject(JSON.stringify(invalid)), /coordinates/);
-  assert.throws(() => parseProject('null'), /not a clinker project/);
+  assert.throws(() => validateProject(invalid), /coordinates/);
+  assert.throws(() => validateProject(null), /not a clinker project/);
   const old = project(); old.version = 2;
-  assert.throws(() => parseProject(JSON.stringify(old)), /not a clinker project/);
+  assert.throws(() => validateProject(old), /not a clinker project/);
 });
 
 test("CSV imports share quoted-field parsing and retain their format validation", () => {
@@ -52,18 +51,6 @@ test("CSV imports share quoted-field parsing and retain their format validation"
   assert.throws(() => parseTwoColumnCsv('gene,"bad"text', "Gene functions"), /after a quoted field/);
   assert.throws(() => parseTwoColumnCsv("gene,", "Gene functions"), /two non-empty columns/);
   assert.throws(() => parseAnnotationTable("name,NAME\na,b", ","), /unique/);
-});
-
-test('streamed project loading validates and preserves compact columns', async () => {
-  const { parseProjectFile, serializeAnalysis } = await import('../src/viewer/project.mjs');
-  const saved = project();
-  saved.analysis.analysis.links = { querySet: [0], targetSet: [1], identity: [0.75], similarity: [0.8] };
-  const restored = await parseProjectFile(new Blob([JSON.stringify(saved)]));
-  assert.ok(restored.analysis.analysis.links.querySet instanceof Uint32Array);
-  assert.ok(restored.analysis.analysis.links.identity instanceof Float32Array);
-  const decoded = JSON.parse(await serializeAnalysis(restored.analysis).text());
-  assert.deepEqual(decoded.analysis.links.querySet, saved.analysis.analysis.links.querySet);
-  assert.equal(decoded.analysis.links.similarity[0], Math.fround(saved.analysis.analysis.links.similarity[0]));
 });
 
 test('project export streams bounded chunks and supports cancellation', async () => {
@@ -105,15 +92,8 @@ test('project export streams bounded chunks and supports cancellation', async ()
   assert.ok(reads < 7);
 });
 
-test('streaming load supports existing gzip projects', async () => {
+test('project file input rejects JSON and gzip', async () => {
   const { parseProjectFile } = await import('../src/viewer/project.mjs');
-  const saved = project();
-  saved.analysis.analysis.links = { querySet: [0], targetSet: [1], identity: [0.75], similarity: [0.8] };
-  const compressed = new Blob([gzipSync(JSON.stringify(saved))], { type: 'application/gzip' });
-  assert.deepEqual([...new Uint8Array(await compressed.slice(0, 2).arrayBuffer())], [0x1f, 0x8b]);
-  const restored = await parseProjectFile(compressed);
-  assert.equal(restored.version, 3);
-  assert.ok(restored.analysis.analysis.links.querySet instanceof Uint32Array);
-  assert.equal(restored.analysis.analysis.links.similarity[0], Math.fround(0.8));
-  await assert.rejects(parseProjectFile(new Blob([new Uint8Array([0x1f, 0x8b, 0, 0])])));
+  await assert.rejects(parseProjectFile(new Blob([JSON.stringify(project())])), /project archive/);
+  await assert.rejects(parseProjectFile(new Blob([new Uint8Array([0x1f, 0x8b])])), /project archive/);
 });

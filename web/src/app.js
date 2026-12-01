@@ -1,6 +1,6 @@
 import { mountRunInputs } from "./run-inputs.mjs";
 import { parseInputFiles, postProcess, openAnalysisProject } from "./analysis.mjs";
-import { compactAnalysisLinks } from "./viewer/compact-links.mjs";
+import { takeFactorisedMatches } from "./viewer/compact-links.mjs";
 import { analyseTilesInWorkerPool } from "./alignment.mjs";
 import { archiveMarker } from "./viewer/project.mjs";
 import { Workflow } from "./workflow.mjs";
@@ -421,7 +421,7 @@ async function analyseFiles(files, workflow) {
   workflow.throwIfCancelled();
 
   treeImport.close();
-  const compactLinks = compactAnalysisLinks(result.analysisSession, globalThis.ClusterMap.FactorisedMatches);
+  const compactLinks = takeFactorisedMatches(result.analysisSession, globalThis.ClusterMap.FactorisedMatches);
   if (!compactLinks) throw new Error('Could not prepare compact analysis links.');
   plotData.links = compactLinks;
   viewer.mount(plotData, { analysis: result.analysisSession, base: compactLinks });

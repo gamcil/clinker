@@ -39,7 +39,8 @@ pub use input::{
     parse_input_files, parse_input_files_with_options, parse_input_files_with_progress,
 };
 pub use model::{
-    Analysis, Cluster, Gene, GeneRef, InputFile, Link, Locus, MAX_SEQUENCE_COORDINATE,
+    Analysis, Cluster, Gene, GeneRef, InputFile, Link, Locus, MATCH_COLUMN_NAMES,
+    MAX_SEQUENCE_COORDINATE, MatchColumns,
 };
 pub use parse_genbank::{
     ParseError, ParseOptions, SequenceRange, parse_genbank, parse_genbank_with_options,

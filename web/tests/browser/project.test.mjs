@@ -1,10 +1,10 @@
-import { compactAnalysisLinks } from '../../src/viewer/compact-links.mjs';
+import { takeFactorisedMatches } from '../../src/viewer/compact-links.mjs';
 import { FactorisedMatches } from 'clustermap.js';
 import { parseProjectFile } from '../../src/viewer/project.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { gzipSync } from 'node:zlib';
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import { resolve } from 'node:path';
 import { root, openApp } from './helpers.mjs';
 
@@ -210,13 +210,18 @@ test('analysis, cancellation, failure recovery and project exports preserve the 
   const projectFigure = await page.evaluate(() => (() => { const chart = document.querySelector('#plot-editor').chart; const data = chart.data(); return { data: { ...data, links: [...data.links.values()] }, state: chart.state(), config: chart.config() }; })());
   const project = await download('#download-project', true);
   const compactSaved = await parseProjectFile(new Blob([project]));
-  compactSaved.figure.linkEdits.base = compactAnalysisLinks(structuredClone(compactSaved.analysis), FactorisedMatches).fingerprint;
-  const jsonProject = JSON.stringify(compactSaved, (_, value) => ArrayBuffer.isView(value) ? Array.from(value) : value);
-  const compressedProject = gzipSync(jsonProject);
+  compactSaved.figure.linkEdits.base = takeFactorisedMatches(structuredClone(compactSaved.analysis), FactorisedMatches).fingerprint;
   assert.equal(compactSaved.version, 3);
   assert.equal(Object.hasOwn(compactSaved.figure.data, 'links'), false);
+  const modifyProject = change => {
+    const entries = unzipSync(new Uint8Array(project));
+    const metadata = JSON.parse(strFromU8(entries['project.json']));
+    change(metadata);
+    entries['project.json'] = strToU8(JSON.stringify(metadata));
+    return zipSync(entries);
+  };
   const openProject = buffer => page.locator('#clinker-file').setInputFiles({
-    name: 'edited.json', mimeType: 'application/json', buffer: Buffer.from(buffer),
+    name: 'edited.clinker', mimeType: 'application/zip', buffer: Buffer.from(buffer),
   });
   async function checkRecovery() {
     await page.waitForFunction(() => !document.querySelector('.run-card').classList.contains('is-busy'));
@@ -270,19 +275,13 @@ test('analysis, cancellation, failure recovery and project exports preserve the 
   await openProject('{invalid json');
   await checkRecovery();
   assert.match(await page.locator('#run-status').textContent(), /Could not open project/);
-  const wrongBase = JSON.parse(jsonProject);
-  wrongBase.figure.linkEdits.base = 'not-the-original-base';
-  await openProject(JSON.stringify(wrongBase));
+  await openProject(modifyProject(saved => { saved.figure.linkEdits.base = 'not-the-original-base'; }));
   await checkRecovery();
-  assert.match(await page.locator('#run-status').textContent(), /does not match its base/);
-  const invalid = JSON.parse(jsonProject);
-  invalid.figure.data.clusters[1].uid = invalid.figure.data.clusters[0].uid;
-  await openProject(JSON.stringify(invalid));
+  assert.match(await page.locator('#run-status').textContent(), /do not match the archive/);
+  await openProject(modifyProject(saved => { saved.figure.data.clusters[1].uid = saved.figure.data.clusters[0].uid; }));
   await checkRecovery();
   assert.match(await page.locator('#run-status').textContent(), /unique uid/);
-  const incompatible = JSON.parse(jsonProject);
-  incompatible.analysis.version = 999;
-  await openProject(JSON.stringify(incompatible));
+  await openProject(modifyProject(saved => { saved.analysis.version = 999; }));
   await checkRecovery();
   assert.match(await page.locator('#run-status').textContent(), /unsupported analysis-session version/);
   await page.evaluate(() => {
@@ -315,7 +314,7 @@ test('analysis, cancellation, failure recovery and project exports preserve the 
   await openProject(project);
   await page.waitForFunction(() => document.querySelector('#run-panel').hidden, {}, { timeout: 60000 });
   await page.reload();
-  await page.locator('#clinker-file').setInputFiles({ name: 'edited.json', mimeType: 'application/json', buffer: Buffer.from(project) });
+  await page.locator('#clinker-file').setInputFiles({ name: 'edited.clinker', mimeType: 'application/zip', buffer: Buffer.from(project) });
   await page.waitForFunction(() => document.querySelector('#plot-status').textContent.includes('Loaded clinker project'), {}, { timeout: 60000 });
   const reopened = await page.evaluate(() => (() => { const chart = document.querySelector('#plot-editor').chart; const data = chart.data(); return { data: { ...data, links: [...data.links.values()] }, state: chart.state(), config: chart.config() }; })());
   function assertRestored(actual, expected) {
@@ -334,9 +333,6 @@ test('analysis, cancellation, failure recovery and project exports preserve the 
   assert.equal(reopened.data.clusters.flatMap(c => c.loci.flatMap(l => l.genes)).find(g => g.uid === expected.gene).label, 'Audit edited gene');
   checkCsv(await download('#download-matrix'));
   assert.match(await download('#download-svg'), /Audit edited gene/);
-  await openProject(compressedProject);
-  await page.waitForFunction(() => document.querySelector('#plot-status').textContent.includes('Loaded clinker project'), {}, { timeout: 60000 });
-  assertRestored((await page.evaluate(() => (() => { const chart = document.querySelector('#plot-editor').chart; const data = chart.data(); return { data: { ...data, links: [...data.links.values()] }, state: chart.state(), config: chart.config() }; })())).data, projectFigure.data);
   await page.setViewportSize({ width: 2000, height: 1400 });
   await page.reload();
   await page.locator('#load-example').click();

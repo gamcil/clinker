@@ -1,10 +1,10 @@
-import { createViewer } from './viewer/viewer.mjs?v=084fe5d86a485607';
-import { mountViewerControls, readThemePreference } from './viewer/controls.mjs?v=084fe5d86a485607';
-import { parseProjectFile, parseProjectResponse, serializeAnalysis } from './viewer/project.mjs?v=084fe5d86a485607';
-import { mountTreeImport } from './tree-import.mjs?v=084fe5d86a485607';
-import { mountAnnotationImport } from './annotation-import.mjs?v=084fe5d86a485607';
-import { createPlotStatus } from './viewer/status.mjs?v=084fe5d86a485607';
-import { mountTour } from './viewer/tour.mjs?v=084fe5d86a485607';
+import { createViewer } from './viewer/viewer.mjs?v=97adc00efc41869f';
+import { mountViewerControls, readThemePreference } from './viewer/controls.mjs?v=97adc00efc41869f';
+import { parseProjectFile, parseProjectResponse, serializeAnalysis } from './viewer/project.mjs?v=97adc00efc41869f';
+import { mountTreeImport } from './tree-import.mjs?v=97adc00efc41869f';
+import { mountAnnotationImport } from './annotation-import.mjs?v=97adc00efc41869f';
+import { createPlotStatus } from './viewer/status.mjs?v=97adc00efc41869f';
+import { mountTour } from './viewer/tour.mjs?v=97adc00efc41869f';
 
 const editor = document.querySelector('#plot-editor');
 const viewer = createViewer({

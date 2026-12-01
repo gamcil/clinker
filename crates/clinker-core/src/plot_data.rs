@@ -20,16 +20,10 @@ struct PlotExport<'a> {
 }
 
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 struct PlotMatches<'a> {
     genes: Vec<String>,
-    gene_cluster_ranks: Vec<u32>,
-    set_offsets: Vec<u32>,
-    set_genes: Vec<u32>,
-    query_set: &'a [u32],
-    target_set: &'a [u32],
-    identity: &'a [f32],
-    similarity: &'a [f32],
+    #[serde(flatten)]
+    columns: crate::MatchColumns<'a>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -89,10 +83,7 @@ impl Analysis {
         &'a self,
         data: &'a PlotData,
     ) -> Result<impl Serialize + 'a, serde_json::Error> {
-        let (ranks, offsets, members) = self
-            .links
-            .members
-            .to_columns(&self.clusters)
+        let columns = crate::MatchColumns::new(&self.links, &self.clusters)
             .map_err(|error| serde_json::Error::io(std::io::Error::other(error)))?;
         let genes: Vec<_> = self
             .clusters
@@ -107,16 +98,7 @@ impl Analysis {
         Ok(PlotExport {
             clusters: &data.clusters,
             groups: &data.groups,
-            links: PlotMatches {
-                genes,
-                gene_cluster_ranks: ranks,
-                set_offsets: offsets,
-                set_genes: members,
-                query_set: &self.links.query,
-                target_set: &self.links.target,
-                identity: &self.links.identity,
-                similarity: &self.links.similarity,
-            },
+            links: PlotMatches { genes, columns },
         })
     }
 
