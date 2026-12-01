@@ -321,7 +321,9 @@ async function analyseFiles(files, workflow) {
   const { possiblePairs: possibleAlignments, plannedPairs: plannedAlignments } = parsed.alignmentCounts;
   if (settings.clusterSimilar) setRunStep("clustering", "complete",
     `Clustered ${parsed.alignmentCounts.distinctProteins.toLocaleString()} proteins into ${parsed.alignmentCounts.representatives.toLocaleString()} representatives (${parsed.alignmentCounts.clusteringAlignments.toLocaleString()} verification alignments).`);
-  if (settings.enabled) setRunStep("prefilter", "complete", prefilterResult(plannedAlignments, possibleAlignments));
+  if (settings.enabled) setRunStep("prefilter", "complete", settings.clusterSimilar
+    ? `Selected ${parsed.candidatePairs.query.length.toLocaleString()} directed representative comparisons for alignment`
+    : prefilterResult(plannedAlignments, possibleAlignments));
   setRunStep("align", "active", "Aligning genes… 0%", { progress: 0 });
   const alignmentResult = settings.noAlign
     ? { links: { query: new Uint32Array(), target: new Uint32Array(), identity: new Float32Array(), similarity: new Float32Array() }, alignmentCount: 0 }

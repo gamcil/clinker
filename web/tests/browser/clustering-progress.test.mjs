@@ -22,6 +22,6 @@ for (const prefilter of [true, false]) {
     assert.match(await clustering.locator('.step-result').textContent(), /representatives.*verification alignments/);
     const filtering = page.locator('[data-run-step="prefilter"]');
     assert.equal(await filtering.getAttribute('hidden') !== null, !prefilter);
-    if (prefilter) assert.match(await filtering.locator('.step-result').textContent(), /possible gene pairs/);
+    if (prefilter) assert.match(await filtering.locator('.step-result').textContent(), /directed representative comparisons/);
   });
 }
