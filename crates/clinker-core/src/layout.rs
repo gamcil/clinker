@@ -91,7 +91,7 @@ fn auto_locus_layouts_inner(
                 }
                 let mut forward_score = 0.0_f64;
                 let mut reverse_score = 0.0_f64;
-                for (index, links) in references {
+                for (index, links) in orientation_references(references) {
                     let reference = &placed[index];
                     fill_collected_scores(forward.len(), reference, &links, &mut match_scores);
                     forward_score = forward_score.max(alignment_score(
@@ -157,6 +157,30 @@ fn auto_locus_layouts_inner(
         progress(0);
     }
     layouts
+}
+
+const MAX_ORIENTATION_REFERENCES: usize = 5;
+type ReferenceLinks = Vec<(usize, GeneRef, f32)>;
+
+fn orientation_references(
+    references: BTreeMap<usize, ReferenceLinks>,
+) -> Vec<(usize, ReferenceLinks)> {
+    let mut ranked = references
+        .into_iter()
+        .map(|(index, links)| {
+            let evidence = links
+                .iter()
+                .map(|(_, _, score)| f64::from(*score))
+                .sum::<f64>();
+            (index, evidence, links)
+        })
+        .collect::<Vec<_>>();
+    ranked.sort_unstable_by(|left, right| right.1.total_cmp(&left.1).then(left.0.cmp(&right.0)));
+    ranked
+        .into_iter()
+        .take(MAX_ORIENTATION_REFERENCES)
+        .map(|(index, _, links)| (index, links))
+        .collect()
 }
 
 /// Link-disconnected components have no evidence-defined relative x-position.
@@ -632,9 +656,28 @@ mod tests {
     use super::{
         GAP_PENALTY, MISMATCH_PENALTY, alignment_score, auto_locus_layouts, component_root,
         connect_match_components, fill_collected_scores, fill_match_scores, link_neighbours,
-        positioned_genes, union_components, weighted_median,
+        orientation_references, positioned_genes, union_components, weighted_median,
     };
     use crate::{Analysis, Cluster, Gene, GeneRef, Link, Locus};
+
+    #[test]
+    fn orientation_uses_five_strongest_references_with_stable_ties() {
+        let gene = GeneRef {
+            cluster: 0,
+            locus: 0,
+            gene: 0,
+        };
+        let references = [0.2, 0.9, 0.7, 0.9, 0.3, 0.8, 0.6]
+            .into_iter()
+            .enumerate()
+            .map(|(index, score)| (index, vec![(0, gene, score)]))
+            .collect();
+        let selected: Vec<_> = orientation_references(references)
+            .into_iter()
+            .map(|(index, _)| index)
+            .collect();
+        assert_eq!(selected, vec![1, 3, 5, 2, 6]);
+    }
 
     #[test]
     fn factorised_components_match_expanded_links() {
