@@ -43,6 +43,16 @@ fn bundled_genbank_files_complete_the_analysis_and_plot_data_workflow() {
             .unwrap();
         assert_eq!(last.completed, last.total, "{stage:?}");
     }
+    let group_updates: Vec<_> = updates
+        .iter()
+        .filter(|update| update.stage == FigureStage::Groups)
+        .collect();
+    assert_eq!(group_updates.first().unwrap().completed, 0);
+    assert!(group_updates.first().unwrap().total > 1);
+    assert_eq!(
+        group_updates.last().unwrap().completed,
+        group_updates.last().unwrap().total
+    );
     assert!(
         updates
             .iter()

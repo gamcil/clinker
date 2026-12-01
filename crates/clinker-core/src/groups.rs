@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::{GeneRef, Link};
+use crate::{GeneRef, Link, SequenceMatches};
 
 /// One connected component of genes joined by retained homology links.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +44,35 @@ pub fn group_links(
         progress(0);
     }
     groups.finish()
+}
+
+pub(crate) fn group_matches(
+    matches: &SequenceMatches,
+    mut progress: impl FnMut(usize),
+) -> Vec<GeneGroup> {
+    let mut groups = GroupBuilder::new();
+    for (i, (&query, &target)) in matches.query.iter().zip(&matches.target).enumerate() {
+        let left = &matches.members[query as usize];
+        let right = &matches.members[target as usize];
+        if let (Some(first), Some(last)) = (left.first(), right.last())
+            && first.cluster < last.cluster
+        {
+            // Every eligible edge is connected through these two extremes.
+            for &gene in right.iter().filter(|gene| gene.cluster > first.cluster) {
+                groups.join(*first, gene);
+            }
+            for &gene in left.iter().take_while(|gene| gene.cluster < last.cluster) {
+                groups.join(gene, *last);
+            }
+        }
+        progress(i + 1);
+    }
+    let mut result = groups.finish();
+    for group in &mut result {
+        group.genes.sort_unstable();
+    }
+    result.sort_unstable_by_key(|group| group.genes[0]);
+    result
 }
 
 struct GroupBuilder {
@@ -184,13 +213,35 @@ mod tests {
                         link.target.gene,
                     )
                 });
+                let mut expected = build_gene_groups(&links);
+                for group in &mut expected {
+                    group.genes.sort_unstable();
+                }
+                expected.sort_unstable_by_key(|group| group.genes[0]);
                 assert_eq!(
                     matches.gene_groups(),
-                    build_gene_groups(&links),
-                    "assignment {assignment}, mask {mask}"
+                    expected,
+                    "factorised assignment {assignment}, mask {mask}"
                 );
             }
         }
+    }
+
+    #[test]
+    fn groups_many_genes_from_one_representative_without_expanding_links() {
+        let members = (0..6_000).map(|cluster| gene(cluster, 0)).collect();
+        let matches = SequenceMatches {
+            members: SequenceMemberships::from_groups(vec![members]),
+            query: vec![0],
+            target: vec![0],
+            identity: vec![1.0],
+            similarity: vec![1.0],
+        };
+        let mut progress = Vec::new();
+        let groups = super::group_matches(&matches, |done| progress.push(done));
+        assert_eq!(progress, [1]);
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].genes.len(), 6_000);
     }
 
     #[test]

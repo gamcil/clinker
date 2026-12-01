@@ -176,6 +176,8 @@ pub struct AlignmentCounts {
     pub distinct_proteins: usize,
     pub representatives: usize,
     pub clustering_alignments: usize,
+    pub filter_possible_pairs: u64,
+    pub filter_candidate_pairs: usize,
 }
 
 #[derive(Debug, Default)]
@@ -604,8 +606,9 @@ impl SequenceMatches {
             })
     }
 
+    /// Connected gene groups, ordered by their smallest gene reference.
     pub fn gene_groups(&self) -> Vec<crate::GeneGroup> {
-        crate::group_links(self.links_in_analysis_order(0), |_| {})
+        crate::groups::group_matches(self, |_| {})
     }
 
     /// Iterate links in cluster-pair order without storing the expanded links.
@@ -790,6 +793,9 @@ impl Alignment {
         let members = SequenceMemberships::from_groups(members);
         let sequences: Vec<_> = proteins.iter().map(Vec::as_slice).collect();
         let groups: Vec<_> = (0..proteins.len()).collect();
+        let mut filter_candidate_pairs = 0;
+        let filter_possible_pairs =
+            (proteins.len() as u64).saturating_mul(proteins.len().saturating_sub(1) as u64) / 2;
         let (candidates, batches, planned_pairs) = if let Some(filter) = options.prefilter {
             let unordered = cluster_kmer_candidate_pairs_with_progress(
                 &sequences,
@@ -798,6 +804,7 @@ impl Alignment {
                 filter,
                 progress,
             );
+            filter_candidate_pairs = unordered.len();
             let mut candidates = Vec::new();
             let mut planned_pairs = 0u64;
             for pair in unordered {
@@ -855,6 +862,8 @@ impl Alignment {
             distinct_proteins,
             representatives: proteins.len(),
             clustering_alignments,
+            filter_possible_pairs,
+            filter_candidate_pairs,
         };
         Ok(Self {
             proteins,
@@ -993,7 +1002,12 @@ mod tests {
             matches.links_in_analysis_order(0).collect::<Vec<_>>(),
             ordered
         );
-        assert_eq!(matches.gene_groups(), crate::build_gene_groups(&ordered));
+        let mut expected_groups = crate::build_gene_groups(&ordered);
+        for group in &mut expected_groups {
+            group.genes.sort_unstable();
+        }
+        expected_groups.sort_unstable_by_key(|group| group.genes[0]);
+        assert_eq!(matches.gene_groups(), expected_groups);
         assert!(
             links
                 .iter()

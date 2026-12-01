@@ -236,13 +236,13 @@ test('alignment workers reuse buffers for successive Cartesian and selected batc
     }
     const parsed = parse([genbank('a.gbk', 'MSTAVKLMDEFGH'), genbank('b.gbk', 'MSTAVKLMDEFGH')]);
     assert.deepEqual(parsed.alignmentBatches, [{ kind: 'cartesian', query: { start: 0, end: 1 }, target: { start: 0, end: 1 } }]);
-    assert.deepEqual(parsed.alignmentCounts, { possiblePairs: 1, plannedPairs: 1, batchCount: 1, distinctProteins: 1, representatives: 1, clusteringAlignments: 0 });
+    assert.deepEqual(parsed.alignmentCounts, { possiblePairs: 1, plannedPairs: 1, batchCount: 1, distinctProteins: 1, representatives: 1, clusteringAlignments: 0, filterPossiblePairs: 0, filterCandidatePairs: 0 });
     assert.throws(() => worker.analyse_batch(parsed.proteins, { kind: 'selected', pairs: { start: 0, end: 1 } }, [], 0.3, () => {}), /out of bounds/);
     const filtered = parse([genbank('a.gbk', 'MSTAVKLMDEFGH'), genbank('b.gbk', 'MSTAVKLMDEFGH')], { ...settings, enabled: true });
     assert.deepEqual(filtered.alignmentBatches, [{ kind: 'selected', pairs: { start: 0, end: 1 } }]);
-    assert.deepEqual(filtered.alignmentCounts, { possiblePairs: 1, plannedPairs: 1, batchCount: 1, distinctProteins: 1, representatives: 1, clusteringAlignments: 0 });
+    assert.deepEqual(filtered.alignmentCounts, { possiblePairs: 1, plannedPairs: 1, batchCount: 1, distinctProteins: 1, representatives: 1, clusteringAlignments: 0, filterPossiblePairs: 0, filterCandidatePairs: 0 });
     const rejected = parse([genbank('a.gbk', 'MSTAVKLMDEFGH'), genbank('b.gbk', 'QQQQQQQQQQQQQ')], { ...settings, enabled: true });
-    assert.deepEqual(rejected.alignmentCounts, { possiblePairs: 1, plannedPairs: 0, batchCount: 0, distinctProteins: 2, representatives: 2, clusteringAlignments: 0 });
+    assert.deepEqual(rejected.alignmentCounts, { possiblePairs: 1, plannedPairs: 0, batchCount: 0, distinctProteins: 2, representatives: 2, clusteringAlignments: 0, filterPossiblePairs: 1, filterCandidatePairs: 0 });
   } finally { worker.free(); }
 });
 

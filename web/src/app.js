@@ -241,7 +241,7 @@ function prefilterResult(aligned, possible) {
   const skipped = Math.max(0, possible - aligned);
   const percentage = possible === 0 ? 0 : (skipped / possible) * 100;
   const formattedPercentage = percentage < 10 ? percentage.toFixed(1) : Math.round(percentage);
-  return `Filtered out ${skipped.toLocaleString()} of ${possible.toLocaleString()} possible gene pairs (${formattedPercentage}%)`;
+  return `Filtered out ${skipped.toLocaleString()} of ${possible.toLocaleString()} possible gene pairs (${formattedPercentage}%); selected ${aligned.toLocaleString()}.`;
 }
 
 function mountImportedPlot(saved) {
@@ -299,9 +299,9 @@ async function analyseFiles(files, workflow) {
         progress: settings.clusterSimilar ? "indeterminate" : 0,
       });
     },
-    onClusteringProgress: ({ completed, total, representatives, alignments }) => {
+    onClusteringProgress: ({ completed, total, representatives }) => {
       if (completed === total) {
-        setRunStep("clustering", "complete", `Clustered ${total.toLocaleString()} proteins into ${representatives.toLocaleString()} representatives (${alignments.toLocaleString()} verification alignments).`);
+        setRunStep("clustering", "complete", `Clustered ${total.toLocaleString()} proteins into ${representatives.toLocaleString()} representatives.`);
       } else {
         setRunStep("clustering", "active", `Clustered ${completed.toLocaleString()} of ${total.toLocaleString()} distinct proteins…`, {
           progress: progressPercent(completed, total),
@@ -328,9 +328,9 @@ async function analyseFiles(files, workflow) {
   );
   const { possiblePairs: possibleAlignments, plannedPairs: plannedAlignments } = parsed.alignmentCounts;
   if (settings.clusterSimilar) setRunStep("clustering", "complete",
-    `Clustered ${parsed.alignmentCounts.distinctProteins.toLocaleString()} proteins into ${parsed.alignmentCounts.representatives.toLocaleString()} representatives (${parsed.alignmentCounts.clusteringAlignments.toLocaleString()} verification alignments).`);
+    `Clustered ${parsed.alignmentCounts.distinctProteins.toLocaleString()} proteins into ${parsed.alignmentCounts.representatives.toLocaleString()} representatives.`);
   if (settings.enabled) setRunStep("prefilter", "complete", settings.clusterSimilar
-    ? `Selected ${parsed.candidatePairs.query.length.toLocaleString()} directed representative comparisons for alignment`
+    ? `Filtered out ${(parsed.alignmentCounts.filterPossiblePairs - parsed.alignmentCounts.filterCandidatePairs).toLocaleString()} of ${parsed.alignmentCounts.filterPossiblePairs.toLocaleString()} distinct representative pairs; selected ${parsed.candidatePairs.query.length.toLocaleString()} directed comparisons (self-comparisons may be included).`
     : prefilterResult(plannedAlignments, possibleAlignments));
   setRunStep("align", "active", "Aligning genes… 0%", { progress: 0 });
   const alignmentResult = settings.noAlign
@@ -389,7 +389,7 @@ async function analyseFiles(files, workflow) {
         setRunStep(
           "groups",
           "active",
-          "Building homology groups…",
+          `Grouping sequence matches: ${completed.toLocaleString()} of ${(total - 1).toLocaleString()}…`,
           { progress: progressPercent(completed, total) },
         );
       } else if (stage === "layout") {

@@ -113,7 +113,7 @@ impl Analysis {
         self.validate_order(order)?;
         Ok(self.to_plot_data_in_order_with_groups(
             order,
-            build_plot_groups_with_progress(self, definitions, |_| {}),
+            build_plot_groups_with_progress(self, definitions, |_, _| {}),
         ))
     }
 
@@ -170,11 +170,11 @@ impl Analysis {
         definitions: &[GeneGroupDefinition],
         progress: &mut impl FnMut(FigureProgress),
     ) -> PlotData {
-        let groups = build_plot_groups_with_progress(self, definitions, |completed| {
+        let groups = build_plot_groups_with_progress(self, definitions, |completed, total| {
             progress(FigureProgress {
                 stage: FigureStage::Groups,
                 completed,
-                total: 1,
+                total,
             });
         });
         let layouts = auto_locus_layouts_with_progress(self, order, |completed| {
@@ -229,13 +229,18 @@ impl Analysis {
 fn build_plot_groups_with_progress(
     analysis: &Analysis,
     definitions: &[GeneGroupDefinition],
-    mut progress: impl FnMut(usize),
+    mut progress: impl FnMut(usize, usize),
 ) -> Vec<PlotGroup> {
-    configured_plot_groups(analysis, definitions, {
-        let groups = analysis.links.gene_groups();
-        progress(1);
-        groups
-    })
+    let total = analysis.links.query.len().saturating_add(1);
+    progress(0, total);
+    let automatic = crate::groups::group_matches(&analysis.links, |completed| {
+        if completed % 256 == 0 {
+            progress(completed.min(total - 1), total);
+        }
+    });
+    let groups = configured_plot_groups(analysis, definitions, automatic);
+    progress(total, total);
+    groups
 }
 
 fn configured_plot_groups(
