@@ -43,14 +43,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         .collect::<Vec<_>>();
     let analysis = analyse_with_jobs(&files, options, &ParseOptions::default(), threads)?;
     let figure = analysis.prepare_figure(RowOrder::Similarity, &[], |_| {})?;
-    let json = serde_json::to_vec(&figure.plot_data)?;
+    let json = serde_json::to_vec(&analysis.plot_json(&figure.plot_data)?)?;
     let elapsed = started.elapsed().as_secs_f64();
 
     fs::write(Path::new(&args[7]), &json)?;
     fs::write(
         Path::new(&args[8]),
         serde_json::to_vec(&serde_json::json!({
-            "elapsed_seconds": elapsed, "retained_links": figure.plot_data.links.len(),
+            "elapsed_seconds": elapsed, "retained_links": analysis.links.link_count(0).unwrap(),
             "groups": figure.plot_data.groups.len(), "json_bytes": json.len()
         }))?,
     )?;

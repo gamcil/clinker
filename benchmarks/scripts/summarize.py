@@ -36,8 +36,17 @@ def figure_members(path):
             raise ValueError(f'ambiguous gene identity: {base}')
         keys.add(key)
         genes[gene['uid']] = key
-    links = {tuple(sorted((genes[link['query']['uid']], genes[link['target']['uid']])))
-             for link in figure['links']}
+    source = figure['links']
+    if isinstance(source, list):
+        links = {tuple(sorted((genes[link['query']['uid']], genes[link['target']['uid']]))) for link in source}
+    else:
+        ids, ranks, offsets, members = (source[name] for name in ('genes', 'geneClusterRanks', 'setOffsets', 'setGenes'))
+        links = set()
+        for query, target in zip(source['querySet'], source['targetSet']):
+            for q in members[offsets[query]:offsets[query + 1]]:
+                for t in members[offsets[target]:offsets[target + 1]]:
+                    if ranks[q] < ranks[t]:
+                        links.add(tuple(sorted((genes[ids[q]], genes[ids[t]]))))
     groups = {tuple(sorted(genes[uid] for uid in group['genes'])) for group in figure['groups']}
     return links, groups, keys
 

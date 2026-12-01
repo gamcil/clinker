@@ -102,15 +102,20 @@ try {
     }, workflow);
     const aligned = await analyseTilesInWorkerPool(parsed, identity, parsed.wasmModule, () => {}, workflow, threads);
     const prepared = await postProcess({
-      layout: parsed.layout, proteins: parsed.proteins, links: aligned.links,
+      layout: parsed.layout, proteins: parsed.proteins, links: aligned.links, members: parsed.members,
       groupDefinitions: [], settings, useFileOrder: false, wasmModule: parsed.wasmModule,
     }, () => {}, workflow);
+    const columns = prepared.analysisSession.analysis.links;
+    const genes = [];
+    prepared.analysisSession.analysis.clusters.forEach((cluster, c) => cluster.loci.forEach((locus, l) =>
+      locus.genes.forEach((_, g) => genes.push(`gene-${c}-${l}-${g}`))));
+    prepared.plotData.links = { genes, ...Object.fromEntries(Object.entries(columns).map(([name, values]) => [name, Array.from(values)])) };
     const figure = JSON.stringify(prepared.plotData);
     const jsonBytes = new TextEncoder().encode(figure).byteLength;
 
     const elapsedSeconds = (performance.now() - started) / 1000;
     workflow.dispose();
-    return { figure, jsonBytes, elapsedSeconds, retainedLinks: prepared.plotData.links.length,
+    return { figure, jsonBytes, elapsedSeconds, retainedLinks: prepared.retainedLinkCount,
       groups: prepared.plotData.groups.length, alignmentCount: aligned.alignmentCount };
   }, { mode, identity: Number(args.identity), threads: Number(args.threads),
        kmerSize: Number(args.kmer_size), shared: Number(args.min_shared_kmers) });
