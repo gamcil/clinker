@@ -33,7 +33,7 @@ impl ClinkerProject {
             format: PROJECT_FORMAT.to_owned(),
             version: PROJECT_VERSION,
             analysis,
-            figure: json!({"format":"clustermap-compact-figure", "version":1,
+            figure: json!({"format":"clinker-project", "version":1,
                 "data":{"clusters":data.clusters,"groups":data.groups}, "config":{}, "state":null,
                 "linkEdits":{"version":1,"base":base,"deleted":[],"updates":[]}}),
             extensions: BTreeMap::new(),
@@ -43,7 +43,8 @@ impl ClinkerProject {
     }
 
     pub fn from_json(bytes: &[u8]) -> Result<Self, ProjectError> {
-        let project: Self = serde_json::from_slice(bytes)?;
+        let mut project: Self = serde_json::from_slice(bytes)?;
+        project.normalize_figure();
         project.validate()?;
         Ok(project)
     }
@@ -53,12 +54,18 @@ impl ClinkerProject {
         Ok(serde_json::to_vec_pretty(self)?)
     }
 
+    pub(crate) fn normalize_figure(&mut self) {
+        if self.figure["format"] == "clustermap-compact-figure" {
+            self.figure["format"] = json!("clinker-project");
+        }
+    }
+
     pub fn validate(&self) -> Result<(), ProjectError> {
         if self.format != PROJECT_FORMAT || self.version != PROJECT_VERSION {
             return Err(ProjectError::UnsupportedProject);
         }
         self.analysis.validate()?;
-        if self.figure["format"] != "clustermap-compact-figure"
+        if self.figure["format"] != "clinker-project"
             || self.figure["version"] != 1
             || !self.figure["data"]["clusters"].is_array()
             || !self.figure["data"]["groups"].is_array()

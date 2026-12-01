@@ -294,7 +294,7 @@ test('analysis, cancellation, failure recovery and project exports preserve the 
     };
     window.ClusterMap.ClusterMap = () => {
       const next = factory();
-      next.loadCompactProject = () => { throw new Error('Injected figure mount failure'); };
+      next.loadProject = () => { throw new Error('Injected figure mount failure'); };
       return next;
     };
   });

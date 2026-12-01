@@ -86,7 +86,7 @@ test('project trees retain metadata and authoritative child order, rejecting inv
   const order = ['cluster-2', 'cluster-0', 'cluster-1'];
   const saved = { format: 'clinker-project', version: 3,
     analysis: { analysis: { clusters: clusters.map(() => ({ loci: [] })) } },
-    figure: { format: 'clustermap-compact-figure', version: 1, data, config: {},
+    figure: { format: 'clinker-project', version: 1, data, config: {},
       state: { version: 2, clusterOrder: order }, linkEdits: {} } };
   assert.deepEqual(validateProject(saved), saved);
   assert.deepEqual(displayedClusterOrder({ data, state: { clusterOrder: [] } }), order);

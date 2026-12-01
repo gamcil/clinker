@@ -1,5 +1,5 @@
-import { Workflow } from './workflow.mjs?v=dab104d602a239d7';
-import { parseNewick, matchTreeLeaves } from './viewer/tree.mjs?v=dab104d602a239d7';
+import { Workflow } from './workflow.mjs?v=6e5a06432d52ed67';
+import { parseNewick, matchTreeLeaves } from './viewer/tree.mjs?v=6e5a06432d52ed67';
 
 // One set of fields serves the inline new-run input and the plot import dialog.
 export function mountTreeInput(container, { inline = false, onChange = () => {}, isCurrent = () => true } = {}) {

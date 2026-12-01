@@ -1,6 +1,6 @@
-import { mountPlotSelectionToolbar } from '../vendor/clustermap/editor.mjs?v=dab104d602a239d7';
-import { createCompactProjectStream, validateProject } from './project.mjs?v=dab104d602a239d7';
-import { takeFactorisedMatches } from './compact-links.mjs?v=dab104d602a239d7';
+import { mountPlotSelectionToolbar } from '../vendor/clustermap/editor.mjs?v=6e5a06432d52ed67';
+import { createCompactProjectStream, validateProject } from './project.mjs?v=6e5a06432d52ed67';
+import { takeFactorisedMatches } from './compact-links.mjs?v=6e5a06432d52ed67';
 
 const DEFAULT_CONFIG = {
   cluster: { spacing: 10 },
@@ -67,9 +67,11 @@ export function createViewer({ plot, stage, editor, appearance = 'auto' }) {
     plot.append(nextHost);
     let nextToolbar = null;
     try {
-      globalThis.d3.select(nextHost).datum(data).call(next);
-      if (compactFigure) next.loadCompactProject(compactFigure, { base });
-      else if (state) next.state(state);
+      if (compactFigure) next.loadProject(compactFigure, { base, container: nextHost });
+      else {
+        globalThis.d3.select(nextHost).datum(data).call(next);
+        if (state) next.state(state);
+      }
       configureMinimap(next, keepMinimap);
       nextToolbar = mountPlotSelectionToolbar(next, stage);
       editor.chart = next;
@@ -118,7 +120,7 @@ export function createViewer({ plot, stage, editor, appearance = 'auto' }) {
     closeEditor() { editor.close(); },
     openTreeAppearance() { return editor.openAppearance({ section: 'tree', focus: true }); },
     projectStream(trees = {}) {
-      return createCompactProjectStream(chart.exportCompactProjectBlob({ base: compactBase }), analysis, { ...extensions, ...trees }, compactBase);
+      return createCompactProjectStream(chart.exportProjectBlob({ base: compactBase }), analysis, { ...extensions, ...trees }, compactBase);
     },
     projectBlob(trees = {}) {
       return new Response(this.projectStream(trees)).blob();

@@ -234,6 +234,7 @@ impl ClinkerProject {
             .collect();
         metadata["analysis"]["analysis"]["links"] = json!({"geneClusterRanks":empty_ranks,"setOffsets":[0],"setGenes":[],"querySet":[],"targetSet":[],"identity":[],"similarity":[]});
         let mut project: ClinkerProject = serde_json::from_value(metadata)?;
+        project.normalize_figure();
         project.analysis.analysis.links = matches;
         project.validate()?;
         Ok(project)

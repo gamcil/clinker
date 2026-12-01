@@ -300,7 +300,9 @@ fn sessions_extend_and_export_restorable_projects_figures_and_escaped_csv() {
         serde_json::from_str(&viewer_get(address, &format!("{prefix}api/project"))).unwrap();
     assert_eq!(served["format"], compact["format"]);
     assert_eq!(served["version"], compact["version"]);
-    assert_eq!(served["figure"], compact["figure"]);
+    let mut expected_figure = compact["figure"].clone();
+    expected_figure["format"] = serde_json::json!("clinker-project");
+    assert_eq!(served["figure"], expected_figure);
 }
 
 #[test]

@@ -1,10 +1,10 @@
-import { createViewer } from './viewer/viewer.mjs?v=dab104d602a239d7';
-import { mountViewerControls, readThemePreference } from './viewer/controls.mjs?v=dab104d602a239d7';
-import { parseProjectFile, parseProjectResponse, serializeAnalysis } from './viewer/project.mjs?v=dab104d602a239d7';
-import { mountTreeImport } from './tree-import.mjs?v=dab104d602a239d7';
-import { mountAnnotationImport } from './annotation-import.mjs?v=dab104d602a239d7';
-import { createPlotStatus } from './viewer/status.mjs?v=dab104d602a239d7';
-import { mountTour } from './viewer/tour.mjs?v=dab104d602a239d7';
+import { createViewer } from './viewer/viewer.mjs?v=6e5a06432d52ed67';
+import { mountViewerControls, readThemePreference } from './viewer/controls.mjs?v=6e5a06432d52ed67';
+import { parseProjectFile, parseProjectResponse, serializeAnalysis } from './viewer/project.mjs?v=6e5a06432d52ed67';
+import { mountTreeImport } from './tree-import.mjs?v=6e5a06432d52ed67';
+import { mountAnnotationImport } from './annotation-import.mjs?v=6e5a06432d52ed67';
+import { createPlotStatus } from './viewer/status.mjs?v=6e5a06432d52ed67';
+import { mountTour } from './viewer/tour.mjs?v=6e5a06432d52ed67';
 
 const editor = document.querySelector('#plot-editor');
 const viewer = createViewer({

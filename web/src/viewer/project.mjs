@@ -150,7 +150,8 @@ export async function parseProjectResponse(response, { signal } = {}) {
 export function validateProject(saved) {
   if (saved?.format !== PROJECT_FORMAT || saved.version !== PROJECT_VERSION) throw new Error("the file is not a clinker project");
   const figure = saved.figure;
-  if (figure?.format !== 'clustermap-compact-figure' || figure.version !== 1
+  if (figure?.format === 'clustermap-compact-figure') figure.format = 'clinker-project';
+  if (figure?.format !== 'clinker-project' || figure.version !== 1
       || !figure.data || !figure.linkEdits) throw new Error('invalid compact figure');
   if (!figure.config || typeof figure.config !== "object" || Array.isArray(figure.config)) {
     throw new Error("project appearance settings must be an object");

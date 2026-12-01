@@ -28,13 +28,16 @@ function project() {
   ] };
   return { format: 'clinker-project', version: 3,
     analysis: { analysis: { clusters: [{ loci: [{ genes: [{}, {}] }] }] } },
-    figure: { format: 'clustermap-compact-figure', version: 1,
+    figure: { format: 'clinker-project', version: 1,
       data: { clusters: [{ uid: 'cluster-0', loci: [locus] }], groups: [] }, config: {},
       state: { version: 2, clusterOrder: [] }, linkEdits: { version: 1, base: 'test', deleted: [], updates: [] } },
   };
 }
 
 test('compact project rejects invalid figures and coordinates', () => {
+  const previous = project();
+  previous.figure.format = 'clustermap-compact-figure';
+  assert.equal(validateProject(previous).figure.format, 'clinker-project');
   const invalid = project();
   invalid.figure.data.clusters[0].loci[0].genes[0].end = -1;
   assert.throws(() => validateProject(invalid), /coordinates/);
