@@ -1,4 +1,5 @@
-import { similarityCsv, serializeProject, downloadText } from './project.mjs?v=f59ad68748ccfe73';
+import { similarityCsv, downloadText } from './project.mjs?v=084fe5d86a485607';
+import { downloadProjectStream } from './project-download.mjs?v=084fe5d86a485607';
 
 const themePreferenceKey = 'clinker-interface-theme';
 export function readThemePreference() {
@@ -143,13 +144,22 @@ export function mountViewerControls({ viewer, editor, getTrees, getSimilarity, o
     if (themePreference === "auto") applyInterfaceTheme("auto");
   });
 
-  document.querySelector("#download-project").addEventListener("click", () => {
+  const saveProjectButton = document.querySelector("#download-project");
+  saveProjectButton.addEventListener("click", async () => {
     if (!viewer.analysis) return;
+    saveProjectButton.disabled = true;
+    onError('Preparing project download…');
     try {
-      const project = viewer.project(getTrees());
-      downloadText("clinker-project.json", serializeProject(project), "application/json;charset=utf-8");
+      const trees = getTrees();
+      if (!await downloadProjectStream(viewer.projectStream(trees))) {
+        const project = await viewer.projectBlob(trees);
+        downloadText("clinker-project.clinker", project, "application/zip");
+      }
+      onError('Project download started.');
     } catch (error) {
       onError(`Project export failed: ${error.message || String(error)}`, { tone: "error" });
+    } finally {
+      saveProjectButton.disabled = !viewer.analysis;
     }
   });
   applyInterfaceTheme(themePreference);

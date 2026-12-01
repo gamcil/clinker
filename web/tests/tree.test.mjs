@@ -82,11 +82,12 @@ test('tree matching uses exact metadata, detects collisions and supports explici
 
 test('project trees retain metadata and authoritative child order, rejecting invalid graphs before mounting', () => {
   const tree = resolveTree(parseNewick('((sample_C:0,sample_A:1)0.95:2,sample_B:3);'), clusters);
-  const data = { clusters: clusters.map(c => ({ ...c, loci: [] })), links: [], groups: [], tree };
+  const data = { clusters: clusters.map(c => ({ ...c, loci: [] })), groups: [], tree };
   const order = ['cluster-2', 'cluster-0', 'cluster-1'];
-  const saved = { format: 'clinker-project', version: 2, config: {},
+  const saved = { format: 'clinker-project', version: 3,
     analysis: { analysis: { clusters: clusters.map(() => ({ loci: [] })) } },
-    data, state: { version: 2, clusterOrder: order } };
+    figure: { format: 'clustermap-compact-figure', version: 1, data, config: {},
+      state: { version: 2, clusterOrder: order }, linkEdits: {} } };
   assert.deepEqual(parseProject(JSON.stringify(saved)), saved);
   assert.deepEqual(displayedClusterOrder({ data, state: { clusterOrder: [] } }), order);
   const cases = [
@@ -102,18 +103,18 @@ test('project trees retain metadata and authoritative child order, rejecting inv
   ];
   for (const mutate of cases) {
     const invalid = structuredClone(saved);
-    mutate(invalid.data);
+    mutate(invalid.figure.data);
     assert.throws(() => parseProject(JSON.stringify(invalid)), /tree/i);
   }
-  saved.state.clusterOrder = [...order].reverse();
+  saved.figure.state.clusterOrder = [...order].reverse();
   assert.throws(() => parseProject(JSON.stringify(saved)), /tree child order/);
-  saved.state.clusterOrder = [];
-  saved.inactiveTree = saved.data.tree;
+  saved.figure.state.clusterOrder = [];
+  saved.inactiveTree = saved.figure.data.tree;
   assert.throws(() => parseProject(JSON.stringify(saved)), /active and inactive/);
-  delete saved.data.tree;
+  delete saved.figure.data.tree;
   assert.deepEqual(parseProject(JSON.stringify(saved)), saved);
-  saved.data.tree = structuredClone(saved.inactiveTree);
-  saved.clusteringDendrogram = structuredClone(saved.data.tree);
+  saved.figure.data.tree = structuredClone(saved.inactiveTree);
+  saved.clusteringDendrogram = structuredClone(saved.figure.data.tree);
   saved.treeSource = 'clustering';
   assert.deepEqual(parseProject(JSON.stringify(saved)), saved);
   saved.treeSource = 'unknown';
@@ -121,7 +122,7 @@ test('project trees retain metadata and authoritative child order, rejecting inv
   saved.treeSource = 'clustering';
   saved.clusteringDendrogram.nodes[0].children.push('missing');
   assert.throws(() => parseProject(JSON.stringify(saved)), /Invalid tree/);
-  delete saved.data.tree;
+  delete saved.figure.data.tree;
   delete saved.clusteringDendrogram;
   delete saved.treeSource;
   saved.inactiveTree.nodes[0].children.push('missing');

@@ -2,18 +2,34 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::layout::auto_locus_layouts_with_progress;
-use crate::{
-    Analysis, FigureProgress, FigureStage, GeneRef, ValidationError,
-    build_gene_groups_with_progress,
-};
+use crate::layout::{LocusPlacement, auto_locus_layouts_with_progress};
+use crate::{Analysis, FigureProgress, FigureStage, GeneRef, ValidationError};
 
 /// JSON object consumed by clustermap.js.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PlotData {
     pub clusters: Vec<PlotCluster>,
-    pub links: Vec<PlotLink>,
     pub groups: Vec<PlotGroup>,
+}
+
+#[derive(Serialize)]
+struct PlotExport<'a> {
+    clusters: &'a [PlotCluster],
+    groups: &'a [PlotGroup],
+    links: PlotMatches<'a>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PlotMatches<'a> {
+    genes: Vec<String>,
+    gene_cluster_ranks: Vec<u32>,
+    set_offsets: Vec<u32>,
+    set_genes: Vec<u32>,
+    query_set: &'a [u32],
+    target_set: &'a [u32],
+    identity: &'a [f32],
+    similarity: &'a [f32],
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -50,20 +66,6 @@ pub struct PlotGene {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct PlotLink {
-    pub uid: String,
-    pub query: PlotGeneRef,
-    pub target: PlotGeneRef,
-    pub identity: f32,
-    pub similarity: f32,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct PlotGeneRef {
-    pub uid: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PlotGroup {
     pub uid: String,
     pub label: String,
@@ -82,6 +84,42 @@ pub struct GeneGroupDefinition {
 }
 
 impl Analysis {
+    /// Renderer data with the compact match columns and stable gene IDs.
+    pub fn plot_json<'a>(
+        &'a self,
+        data: &'a PlotData,
+    ) -> Result<impl Serialize + 'a, serde_json::Error> {
+        let (ranks, offsets, members) = self
+            .links
+            .members
+            .to_columns(&self.clusters)
+            .map_err(|error| serde_json::Error::io(std::io::Error::other(error)))?;
+        let genes: Vec<_> = self
+            .clusters
+            .iter()
+            .enumerate()
+            .flat_map(|(c, cluster)| {
+                cluster.loci.iter().enumerate().flat_map(move |(l, locus)| {
+                    (0..locus.genes.len()).map(move |g| format!("gene-{c}-{l}-{g}"))
+                })
+            })
+            .collect();
+        Ok(PlotExport {
+            clusters: &data.clusters,
+            groups: &data.groups,
+            links: PlotMatches {
+                genes,
+                gene_cluster_ranks: ranks,
+                set_offsets: offsets,
+                set_genes: members,
+                query_set: &self.links.query,
+                target_set: &self.links.target,
+                identity: &self.links.identity,
+                similarity: &self.links.similarity,
+            },
+        })
+    }
+
     /// Convert to renderer data without arranging loci or scoring cluster pairs.
     /// `order` must contain every cluster index once; IDs retain input indices.
     pub fn to_plot_data(
@@ -141,28 +179,7 @@ impl Analysis {
             })
             .collect();
 
-        let links = self
-            .links
-            .iter()
-            .enumerate()
-            .map(|(link_index, link)| PlotLink {
-                uid: format!("link-{link_index}"),
-                query: PlotGeneRef {
-                    uid: gene_ref_id(link.query),
-                },
-                target: PlotGeneRef {
-                    uid: gene_ref_id(link.target),
-                },
-                identity: link.identity,
-                similarity: link.similarity,
-            })
-            .collect();
-
-        PlotData {
-            clusters,
-            links,
-            groups,
-        }
+        PlotData { clusters, groups }
     }
 
     pub(crate) fn arrange_plot_data(
@@ -175,7 +192,7 @@ impl Analysis {
             progress(FigureProgress {
                 stage: FigureStage::Groups,
                 completed,
-                total: self.links.len().saturating_mul(2),
+                total: 1,
             });
         });
         let layouts = auto_locus_layouts_with_progress(self, order, |completed| {
@@ -185,6 +202,15 @@ impl Analysis {
                 total: self.clusters.len(),
             });
         });
+        self.plot_data_with_layout(order, groups, layouts)
+    }
+
+    fn plot_data_with_layout(
+        &self,
+        order: &[usize],
+        groups: Vec<PlotGroup>,
+        layouts: Vec<Vec<LocusPlacement>>,
+    ) -> PlotData {
         let mut data = self.to_plot_data_in_order_with_groups(order, groups);
         for (cluster, layout) in data.clusters.iter_mut().zip(layouts) {
             let mut original = std::mem::take(&mut cluster.loci)
@@ -221,13 +247,13 @@ impl Analysis {
 fn build_plot_groups_with_progress(
     analysis: &Analysis,
     definitions: &[GeneGroupDefinition],
-    progress: impl FnMut(usize),
+    mut progress: impl FnMut(usize),
 ) -> Vec<PlotGroup> {
-    configured_plot_groups(
-        analysis,
-        definitions,
-        build_gene_groups_with_progress(&analysis.links, progress),
-    )
+    configured_plot_groups(analysis, definitions, {
+        let groups = analysis.links.gene_groups();
+        progress(1);
+        groups
+    })
 }
 
 fn configured_plot_groups(
@@ -376,8 +402,6 @@ ORIGIN
 
         assert_eq!(data.clusters[0].uid, "cluster-0");
         assert_eq!(data.clusters[0].loci[0].genes[0].uid, "gene-0-0-0");
-        assert_eq!(data.links[0].query.uid, "gene-0-0-0");
-        assert_eq!(data.links[0].target.uid, "gene-1-0-0");
         assert_eq!(data.groups.len(), 1);
         assert_eq!(data.groups[0].genes, ["gene-0-0-0", "gene-1-0-0"]);
     }
@@ -411,8 +435,6 @@ ORIGIN
         }
 
         assert_eq!(data.clusters[0].uid, "cluster-1");
-        assert_eq!(data.links[0].query.uid, "gene-0-0-0");
-        assert_eq!(data.links[0].target.uid, "gene-1-0-0");
     }
 
     #[test]
@@ -500,7 +522,6 @@ ORIGIN
 
         analysis.links.clear();
         let annotation_only = analysis.to_plot_data(&[0, 1], &definitions).unwrap();
-        assert!(annotation_only.links.is_empty());
         assert_eq!(annotation_only.groups.len(), 2);
         assert_eq!(annotation_only.groups[0].genes, ["gene-0-0-0"]);
         assert_eq!(annotation_only.groups[1].genes, ["gene-1-0-0"]);

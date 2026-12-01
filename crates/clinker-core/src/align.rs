@@ -153,6 +153,15 @@ mod tests {
     }
 
     #[test]
+    fn query_direction_can_change_whether_a_match_passes_cutoff() {
+        let mut aligner = ProteinAligner::with_capacity(12, 12);
+        let forward = aligner.compare(b"MNTNAIQPIAWN", b"MGARFTQWQIAY");
+        let reverse = aligner.compare(b"MGARFTQWQIAY", b"MNTNAIQPIAWN");
+        assert!(forward.identity < 0.3);
+        assert!(reverse.identity >= 0.3);
+    }
+
+    #[test]
     fn normalizes_symbols_missing_from_blosum62_to_unknown() {
         let mut aligner = ProteinAligner::with_capacity(3, 3);
 

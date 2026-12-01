@@ -1,10 +1,10 @@
-import { createViewer } from './viewer/viewer.mjs?v=f59ad68748ccfe73';
-import { mountViewerControls, readThemePreference } from './viewer/controls.mjs?v=f59ad68748ccfe73';
-import { parseProject } from './viewer/project.mjs?v=f59ad68748ccfe73';
-import { mountTreeImport } from './tree-import.mjs?v=f59ad68748ccfe73';
-import { mountAnnotationImport } from './annotation-import.mjs?v=f59ad68748ccfe73';
-import { createPlotStatus } from './viewer/status.mjs?v=f59ad68748ccfe73';
-import { mountTour } from './viewer/tour.mjs?v=f59ad68748ccfe73';
+import { createViewer } from './viewer/viewer.mjs?v=084fe5d86a485607';
+import { mountViewerControls, readThemePreference } from './viewer/controls.mjs?v=084fe5d86a485607';
+import { parseProjectFile, parseProjectResponse, serializeAnalysis } from './viewer/project.mjs?v=084fe5d86a485607';
+import { mountTreeImport } from './tree-import.mjs?v=084fe5d86a485607';
+import { mountAnnotationImport } from './annotation-import.mjs?v=084fe5d86a485607';
+import { createPlotStatus } from './viewer/status.mjs?v=084fe5d86a485607';
+import { mountTour } from './viewer/tour.mjs?v=084fe5d86a485607';
 
 const editor = document.querySelector('#plot-editor');
 const viewer = createViewer({
@@ -46,7 +46,8 @@ function display(project, matrix) {
   for (const id of ['download-project', 'download-svg', 'download-matrix', 'edit-plot', 'manage-tree', 'import-annotations']) {
     document.getElementById(id).disabled = false;
   }
-  showStatus(`Loaded figure · ${project.data.clusters.length.toLocaleString()} clusters · ${project.data.links.length.toLocaleString()} retained links`);
+  const data = viewer.chart.data();
+  showStatus(`Loaded figure · ${data.clusters.length.toLocaleString()} clusters`);
   tour.offer();
 }
 
@@ -58,10 +59,10 @@ fileInput.addEventListener('change', async () => {
   if (!file) return;
   const current = ++generation;
   try {
-    const project = parseProject(await file.text());
+    const project = await parseProjectFile(file);
     const matrix = await nativeJson('api/similarity', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(project.analysis),
+      body: serializeAnalysis(project.analysis),
     });
     if (current === generation) display(project, matrix);
   } catch (error) {
@@ -70,7 +71,9 @@ fileInput.addEventListener('change', async () => {
 });
 
 try {
-  const [project, matrix] = await Promise.all([nativeJson('api/project'), nativeJson('api/similarity')]);
+  const [projectResponse, matrix] = await Promise.all([fetch('api/project'), nativeJson('api/similarity')]);
+  if (!projectResponse.ok) throw new Error(await projectResponse.text());
+  const project = await parseProjectResponse(projectResponse);
   if (generation === 0) display(project, matrix);
 } catch (error) {
   if (generation === 0) showStatus(`Could not open native results: ${error.message}`, { tone: 'error' });

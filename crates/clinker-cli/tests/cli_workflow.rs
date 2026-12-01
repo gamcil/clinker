@@ -196,15 +196,19 @@ fn sessions_extend_and_export_restorable_projects_figures_and_escaped_csv() {
             "matrix.csv",
         ],
     );
-    let project = ClinkerProject::from_json(&fs::read(root.join("project.json")).unwrap()).unwrap();
+    let project =
+        ClinkerProject::from_archive(fs::File::open(root.join("project.json")).unwrap()).unwrap();
     assert_eq!(project.analysis, saved);
     let tree = &project.extensions["clusteringDendrogram"];
     assert_eq!(tree["distance"]["kind"], "mergeHeight");
     assert_eq!(tree["nodes"].as_array().unwrap().len(), 3);
     assert_eq!(tree["nodes"][0]["cluster"], "cluster-0");
     assert_eq!(tree["nodes"][0]["label"], "one, with comma");
-    assert!(project.data.get("tree").is_none());
-    assert_eq!(project.data["clusters"].as_array().unwrap().len(), 2);
+    assert!(project.figure["data"].get("tree").is_none());
+    assert_eq!(
+        project.figure["data"]["clusters"].as_array().unwrap().len(),
+        2
+    );
     assert!(
         fs::read_to_string(root.join("figure.html"))
             .unwrap()
@@ -260,6 +264,43 @@ fn sessions_extend_and_export_restorable_projects_figures_and_escaped_csv() {
         ClinkerProject::from_json(viewer_get(address, &format!("{prefix}api/project")).as_bytes())
             .unwrap();
     assert_eq!(served, project);
+
+    let compact = serde_json::json!({
+        "format": "clinker-project", "version": 3, "analysis": saved,
+        "figure": { "format": "clustermap-compact-figure", "version": 1,
+            "data": { "clusters": [], "groups": [] }, "config": {}, "state": null,
+            "linkEdits": { "version": 1, "base": "example", "deleted": [], "updates": [] } }
+    });
+    fs::write(
+        root.join("compact.json"),
+        serde_json::to_vec(&compact).unwrap(),
+    )
+    .unwrap();
+    let mut compact_viewer = Viewer(
+        Command::new(env!("CARGO_BIN_EXE_clinker"))
+            .current_dir(root)
+            .args(["--open-project", "compact.json", "--no-browser"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let stdout = compact_viewer.0.stdout.take().unwrap();
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        for line in BufReader::new(stdout).lines() {
+            if let Some(url) = line.unwrap().strip_prefix("Viewer: http://") {
+                let _ = sender.send(url.to_owned());
+                break;
+            }
+        }
+    });
+    let url = receiver.recv_timeout(Duration::from_secs(10)).unwrap();
+    let (address, prefix) = url.split_once('/').unwrap();
+    let served: serde_json::Value =
+        serde_json::from_str(&viewer_get(address, &format!("{prefix}api/project"))).unwrap();
+    assert_eq!(served["format"], compact["format"]);
+    assert_eq!(served["version"], compact["version"]);
+    assert_eq!(served["figure"], compact["figure"]);
 }
 
 #[test]
@@ -319,7 +360,7 @@ fn session_settings_are_inherited_and_changes_rebuild_all_comparisons() {
     );
     let rebuilt = session(root);
     assert_eq!(rebuilt.analysis.clusters.len(), 2);
-    assert_eq!(rebuilt.analysis.links.len(), 1);
+    assert_eq!(rebuilt.analysis.links.link_count(0).unwrap(), 1);
     assert_eq!(rebuilt.identity_cutoff(), 0.8);
     assert_eq!(
         rebuilt.alignment(),
@@ -329,7 +370,7 @@ fn session_settings_are_inherited_and_changes_rebuild_all_comparisons() {
         root,
         &["input.gbk", "--session", "session.json", "--jobs", "2"],
     );
-    assert_eq!(session(root).analysis.links.len(), 3);
+    assert_eq!(session(root).analysis.links.link_count(0).unwrap(), 3);
 
     let mut legacy = serde_json::to_value(session(root)).unwrap();
     legacy.as_object_mut().unwrap().remove("alignment");
@@ -347,7 +388,7 @@ fn session_settings_are_inherited_and_changes_rebuild_all_comparisons() {
     assert!(!rejected.status.success());
     assert!(String::from_utf8_lossy(&rejected.stderr).contains("--reanalyse"));
     succeeds(root, &["--session", "session.json", "--reanalyse"]);
-    assert_eq!(session(root).analysis.links.len(), 3);
+    assert_eq!(session(root).analysis.links.link_count(0).unwrap(), 3);
     assert!(session(root).alignment().is_some());
     succeeds(
         root,

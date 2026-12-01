@@ -1,3 +1,4 @@
+import { parseProjectFile } from '../../src/viewer/project.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -26,8 +27,17 @@ test('task menus support adding data, saving, editing and keyboard navigation at
   await page.waitForFunction(() => document.activeElement === document.querySelector('#file-menu > summary'));
   assert.equal(await page.locator('#run-panel').isVisible(), true);
 
+  await page.evaluate(() => {
+    const store = globalThis.ClusterMap.FactorisedMatches;
+    const fromTransferred = store.fromTransferred;
+    store.fromTransferred = function (...args) {
+      window.compactLinksMounted = true;
+      return fromTransferred.apply(this, args);
+    };
+  });
   await page.locator('#load-example').click();
   await page.waitForFunction(() => !document.querySelector('#edit-plot').disabled);
+  assert.equal(await page.evaluate(() => window.compactLinksMounted), true);
   await capture('desktop-light');
   await openMenu('#add-data-menu');
   await page.locator('#import-annotations').click();
@@ -88,8 +98,8 @@ test('task menus support adding data, saving, editing and keyboard navigation at
   await openMenu('#file-menu');
   const saving = page.waitForEvent('download');
   await page.locator('#download-project').click();
-  const project = JSON.parse(await readFile(await (await saving).path(), 'utf8'));
-  assert.equal(project.data.clusters.length, 5);
+  const project = await parseProjectFile(new Blob([await readFile(await (await saving).path())]));
+  assert.equal((project.figure?.data || project.data).clusters.length, 5);
   assert.ok(project.analysis);
   await page.locator('#new-run').click();
   assert.equal(await page.locator('#run-panel').isVisible(), true);

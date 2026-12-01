@@ -132,8 +132,9 @@ impl AnalysisSession {
                 if self
                     .analysis
                     .links
+                    .identity
                     .iter()
-                    .any(|link| link.identity < self.identity_cutoff) =>
+                    .any(|&identity| identity < self.identity_cutoff) =>
             {
                 return Err(SessionError::InconsistentAlignment);
             }
@@ -279,7 +280,10 @@ ORIGIN
             AnalysisOptions::default(),
         )
         .unwrap();
-        let original_links = analysis.links.clone();
+        let original_links = analysis
+            .links
+            .links_in_analysis_order(0)
+            .collect::<Vec<_>>();
         let new_clusters = parse_input_files(&[InputFile {
             name: "third.gbk",
             bytes: THIRD,
@@ -310,10 +314,11 @@ ORIGIN
             .append_clusters(new_clusters, AnalysisOptions::default())
             .unwrap();
 
-        assert_eq!(&analysis.links[..original_links.len()], original_links);
-        assert_eq!(analysis.links.len(), 3);
-        assert_eq!(analysis.links[1].target.cluster, 2);
-        assert_eq!(analysis.links[2].target.cluster, 2);
+        let links: Vec<_> = analysis.links.links_in_analysis_order(0).collect();
+        assert!(original_links.iter().all(|link| links.contains(link)));
+        assert_eq!(links.len(), 3);
+        assert_eq!(links[1].target.cluster, 2);
+        assert_eq!(links[2].target.cluster, 2);
     }
 
     #[test]
@@ -344,14 +349,15 @@ ORIGIN
             |a| a.clusters[0].loci[0].end = 0,
             |a| a.clusters[0].loci[0].genes[0].end = 10,
             |a| a.clusters[0].loci[0].genes[0].strand = 0,
-            |a| a.links[0].query.gene = usize::MAX,
+            |a| a.links.query[0] = u32::MAX,
+            |a| a.links.identity[0] = f32::NAN,
+            |a| a.links.similarity[0] = 0.0,
             |a| {
-                let link = &mut a.links[0];
-                std::mem::swap(&mut link.query, &mut link.target);
+                a.links.query.push(a.links.query[0]);
+                a.links.target.push(a.links.target[0]);
+                a.links.identity.push(a.links.identity[0]);
+                a.links.similarity.push(a.links.similarity[0]);
             },
-            |a| a.links[0].identity = f32::NAN,
-            |a| a.links[0].similarity = 0.0,
-            |a| a.links.push(a.links[0].clone()),
         ];
         for (case, edit) in edits.iter().enumerate() {
             let mut invalid = original.clone();
@@ -369,8 +375,9 @@ ORIGIN
                     .is_err(),
                 "case {case}"
             );
-            let bytes = serde_json::to_vec(&invalid).unwrap();
-            assert!(AnalysisSession::from_json(&bytes).is_err(), "case {case}");
+            if let Ok(bytes) = serde_json::to_vec(&invalid) {
+                assert!(AnalysisSession::from_json(&bytes).is_err(), "case {case}");
+            }
         }
     }
 
@@ -380,7 +387,7 @@ ORIGIN
             "format": ANALYSIS_SESSION_FORMAT,
             "version": 2,
             "identityCutoff": 0.3,
-            "analysis": { "clusters": [], "links": [] },
+            "analysis": { "clusters": [], "links": { "geneClusterRanks": [], "setOffsets": [0], "setGenes": [], "querySet": [], "targetSet": [], "identity": [], "similarity": [] } },
             "groupDefinitions": []
         });
         assert!(matches!(
@@ -389,17 +396,9 @@ ORIGIN
         ));
 
         value["version"] = serde_json::json!(1);
-        value["analysis"]["links"] = serde_json::json!([{
-            "query": { "cluster": 0, "locus": 0, "gene": 0 },
-            "target": { "cluster": 1, "locus": 0, "gene": 0 },
-            "identity": 1.0,
-            "similarity": 1.0
-        }]);
-        assert!(matches!(
-            AnalysisSession::from_json(&serde_json::to_vec(&value).unwrap()),
-            Err(SessionError::Analysis(
-                crate::ValidationError::GeneReference { .. }
-            ))
-        ));
+        value["analysis"]["links"] = serde_json::json!({
+            "geneClusterRanks": [], "setOffsets": [0], "setGenes": [], "querySet": [0], "targetSet": [1], "identity": [1.0], "similarity": [1.0]
+        });
+        assert!(AnalysisSession::from_json(&serde_json::to_vec(&value).unwrap()).is_err());
     }
 }

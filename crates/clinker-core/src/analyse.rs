@@ -4,8 +4,8 @@ use thiserror::Error;
 use rayon::prelude::*;
 
 use crate::{
-    AlignmentCounts, AlignmentStats, Analysis, AnalysisOptions, AnalysisOptionsError, Cluster,
-    InputFile, Link, ParseOptions, PreparedAlignment, ProteinBatchAligner, ValidationError,
+    Alignment, AlignmentStats, Analysis, AnalysisOptions, AnalysisOptionsError, Cluster, InputFile,
+    ParseOptions, ProteinBatchAligner, ProteinBatchResult, SequenceMatches, ValidationError,
     input::parse_input_files_with_options, validation::validate_clusters,
 };
 
@@ -47,9 +47,18 @@ impl Analysis {
         validate_clusters(&clusters, self.clusters.len())?;
         let first_new_cluster = self.clusters.len();
         self.clusters.extend(clusters);
-        let (links, stats) = cross_cluster_links_from(&self.clusters, first_new_cluster, options)?;
-        self.links.extend(links);
-        Ok(stats)
+        let result = cross_cluster_links_from(&self.clusters, first_new_cluster, options).and_then(
+            |(links, stats)| {
+                self.links
+                    .merge(links)
+                    .map(|()| stats)
+                    .map_err(AnalysisOptionsError::Matches)
+            },
+        );
+        if result.is_err() {
+            self.clusters.truncate(first_new_cluster);
+        }
+        Ok(result?)
     }
 
     /// Append clusters using the same native scheduler with or without prefiltering.
@@ -66,10 +75,18 @@ impl Analysis {
         let pool = alignment_pool(jobs)?;
         let first_new_cluster = self.clusters.len();
         self.clusters.extend(clusters);
-        let (links, stats) =
-            cross_cluster_links_parallel_from(&self.clusters, first_new_cluster, options, &pool)?;
-        self.links.extend(links);
-        Ok(stats)
+        let result =
+            cross_cluster_links_parallel_from(&self.clusters, first_new_cluster, options, &pool)
+                .and_then(|(links, stats)| {
+                    self.links
+                        .merge(links)
+                        .map(|()| stats)
+                        .map_err(AnalysisOptionsError::Matches)
+                });
+        if result.is_err() {
+            self.clusters.truncate(first_new_cluster);
+        }
+        Ok(result?)
     }
 
     /// Append parsed clusters without producing protein links.
@@ -144,30 +161,33 @@ pub fn analyse_with_jobs(
 }
 
 fn collect_batch_links(
-    results: impl IntoIterator<Item = Result<(Vec<Link>, usize), AnalysisOptionsError>>,
-    counts: AlignmentCounts,
-) -> Result<(Vec<Link>, AlignmentStats), AnalysisOptionsError> {
-    let mut links = Vec::new();
+    results: impl IntoIterator<Item = Result<ProteinBatchResult, AnalysisOptionsError>>,
+    alignment: &Alignment,
+) -> Result<(SequenceMatches, AlignmentStats), AnalysisOptionsError> {
+    let mut links = SequenceMatches {
+        members: alignment.members.clone(),
+        ..Default::default()
+    };
     let mut stats = AlignmentStats {
         aligned_pairs: 0,
-        counts,
+        counts: alignment.counts,
     };
     for result in results {
-        let (batch_links, aligned_pairs) = result?;
-        links.extend(batch_links);
-        stats.aligned_pairs += aligned_pairs;
+        let result = result?;
+        stats.aligned_pairs += result.aligned_pairs;
+        for matched in result.matches {
+            links.query.push(
+                u32::try_from(matched.query_index)
+                    .map_err(|_| AnalysisOptionsError::TooManySequences)?,
+            );
+            links.target.push(
+                u32::try_from(matched.target_index)
+                    .map_err(|_| AnalysisOptionsError::TooManySequences)?,
+            );
+            links.identity.push(matched.identity);
+            links.similarity.push(matched.similarity);
+        }
     }
-    // Tile boundaries must not change link order or stable IDs in native output.
-    links.sort_unstable_by_key(|link| {
-        (
-            link.query.cluster,
-            link.target.cluster,
-            link.query.locus,
-            link.query.gene,
-            link.target.locus,
-            link.target.gene,
-        )
-    });
     Ok((links, stats))
 }
 
@@ -175,15 +195,16 @@ fn cross_cluster_links_from(
     clusters: &[Cluster],
     first_new_cluster: usize,
     options: AnalysisOptions,
-) -> Result<(Vec<Link>, AlignmentStats), AnalysisOptionsError> {
-    let inputs = PreparedAlignment::new(clusters, first_new_cluster, options, |_, _| {})?;
+) -> Result<(SequenceMatches, AlignmentStats), AnalysisOptionsError> {
+    let inputs = Alignment::new(clusters, first_new_cluster, options, |_, _| {})?;
+    let sequences: Vec<_> = inputs.proteins.iter().map(Vec::as_slice).collect();
     let mut aligner = ProteinBatchAligner::default();
     collect_batch_links(
         inputs
             .batches
             .iter()
-            .map(|batch| inputs.run(batch, &mut aligner, options.identity_cutoff)),
-        inputs.counts,
+            .map(|batch| inputs.run(batch, &sequences, &mut aligner, options.identity_cutoff)),
+        &inputs,
     )
 }
 
@@ -193,18 +214,23 @@ fn cross_cluster_links_parallel_from(
     first_new_cluster: usize,
     options: AnalysisOptions,
     pool: &rayon::ThreadPool,
-) -> Result<(Vec<Link>, AlignmentStats), AnalysisOptionsError> {
-    let inputs = PreparedAlignment::new(clusters, first_new_cluster, options, |_, _| {})?;
-    let results = pool.install(|| {
-        inputs
-            .batches
-            .par_iter()
-            .map_init(ProteinBatchAligner::default, |aligner, batch| {
-                inputs.run(batch, aligner, options.identity_cutoff)
+) -> Result<(SequenceMatches, AlignmentStats), AnalysisOptionsError> {
+    let inputs = Alignment::new(clusters, first_new_cluster, options, |_, _| {})?;
+    let sequences: Vec<_> = inputs.proteins.iter().map(Vec::as_slice).collect();
+    let results = inputs
+        .batches
+        .chunks(pool.current_num_threads().max(1))
+        .flat_map(|chunk| {
+            pool.install(|| {
+                chunk
+                    .par_iter()
+                    .map_init(ProteinBatchAligner::default, |aligner, batch| {
+                        inputs.run(batch, &sequences, aligner, options.identity_cutoff)
+                    })
+                    .collect::<Vec<_>>()
             })
-            .collect::<Vec<_>>()
-    });
-    collect_batch_links(results, inputs.counts)
+        });
+    collect_batch_links(results, &inputs)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -266,10 +292,11 @@ ORIGIN
         let analysis = analyse(&files, AnalysisOptions::default()).unwrap();
 
         assert_eq!(analysis.clusters.len(), 2);
-        assert_eq!(analysis.links.len(), 1);
-        assert_eq!(analysis.links[0].identity, 1.0);
-        assert_eq!(analysis.links[0].query.cluster, 0);
-        assert_eq!(analysis.links[0].target.cluster, 1);
+        let links: Vec<_> = analysis.links.links(0).collect();
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].identity, 1.0);
+        assert_eq!(links[0].query.cluster, 0);
+        assert_eq!(links[0].target.cluster, 1);
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -318,13 +345,9 @@ ORIGIN
             cluster.loci[1].genes.push(short);
         }
         for (first_new, expected) in [(0, 27), (2, 18), (3, 0)] {
-            let prepared = super::PreparedAlignment::new(
-                &clusters,
-                first_new,
-                AnalysisOptions::default(),
-                |_, _| {},
-            )
-            .unwrap();
+            let prepared =
+                super::Alignment::new(&clusters, first_new, AnalysisOptions::default(), |_, _| {})
+                    .unwrap();
             assert_eq!(prepared.counts.possible_pairs, expected);
             assert_eq!(prepared.counts.planned_pairs, expected);
             assert_eq!(prepared.counts.batch_count, prepared.batches.len());
@@ -347,21 +370,8 @@ ORIGIN
                 prefilter: Some(prefilter),
                 ..AnalysisOptions::default()
             };
-            let prepared = super::PreparedAlignment::new(&clusters, 0, options, |_, _| {}).unwrap();
-            assert_eq!(
-                prepared.counts.planned_pairs,
-                prepared.candidates.as_ref().unwrap().len()
-            );
-            assert_eq!(
-                prepared.counts.planned_pairs,
-                prepared
-                    .batches
-                    .iter()
-                    .map(ProteinBatch::pair_count)
-                    .sum::<usize>()
-            );
             let expected = unfiltered
-                .iter()
+                .links_in_analysis_order(0)
                 .filter(|link| {
                     let protein = |r: crate::GeneRef| {
                         clusters[r.cluster].loci[r.locus].genes[r.gene]
@@ -376,30 +386,37 @@ ORIGIN
                     )
                     .is_empty()
                 })
-                .cloned()
                 .collect::<Vec<_>>();
             assert_eq!(
                 super::cross_cluster_links_from(&clusters, 0, options)
                     .unwrap()
-                    .0,
+                    .0
+                    .links_in_analysis_order(0)
+                    .collect::<Vec<_>>(),
                 expected
             );
             for jobs in [1, 2] {
                 let mut analysis = super::Analysis {
                     clusters: Vec::new(),
-                    links: Vec::new(),
+                    links: Default::default(),
                 };
                 let stats = analysis
                     .append_clusters_with_jobs(clusters.clone(), options, jobs)
                     .unwrap();
-                assert_eq!(analysis.links, expected);
-                assert!(stats.aligned_pairs >= analysis.links.len());
+                assert_eq!(
+                    analysis
+                        .links
+                        .links_in_analysis_order(0)
+                        .collect::<Vec<_>>(),
+                    expected
+                );
+                assert!(stats.aligned_pairs as u64 <= stats.counts.planned_pairs);
                 if prefilter.min_shared_kmers == 100 {
                     assert_eq!(stats.aligned_pairs, 0);
                 }
                 let mut incremental = super::Analysis {
                     clusters: Vec::new(),
-                    links: Vec::new(),
+                    links: Default::default(),
                 };
                 incremental
                     .append_clusters_with_jobs(clusters[..2].to_vec(), options, jobs)
@@ -408,9 +425,105 @@ ORIGIN
                 incremental
                     .append_clusters_with_jobs(clusters[2..].to_vec(), options, jobs)
                     .unwrap();
-                assert_eq!(incremental.links, expected);
-                assert!(incremental.links.starts_with(&existing));
+                assert_eq!(
+                    incremental
+                        .links
+                        .links_in_analysis_order(0)
+                        .collect::<Vec<_>>(),
+                    expected
+                );
+                assert!(
+                    existing
+                        .links(0)
+                        .all(|link| incremental.links.links(0).any(|new| new == link))
+                );
             }
+        }
+    }
+
+    #[test]
+    fn deduplicated_pairs_match_original_planner_in_both_directions() {
+        let template = parse_input_files(&[InputFile {
+            name: "first.gbk",
+            bytes: FORWARD_CDS,
+        }])
+        .unwrap()
+        .remove(0);
+        let mut clusters = vec![template; 4];
+        for (cluster, sequence) in
+            clusters
+                .iter_mut()
+                .zip(["MNTNAIQPIAWN", "MGARFTQWIAY", "MNTNAIQPIAWN", "MGARFTQWIAY"])
+        {
+            cluster.loci[0].genes[0].translation = sequence.into();
+            let duplicate = cluster.loci[0].genes[0].clone();
+            cluster.loci[0].genes.push(duplicate);
+        }
+        let options = AnalysisOptions {
+            identity_cutoff: 0.2,
+            prefilter: Some(KmerPrefilter {
+                kmer_size: 2,
+                min_shared_kmers: 1,
+            }),
+            ..AnalysisOptions::default()
+        };
+        for first_new in [0, 2, 4] {
+            let mut expected = Vec::new();
+            let mut aligner = super::ProteinBatchAligner::default();
+            for query in 0..clusters.len() {
+                for target in (query + 1).max(first_new)..clusters.len() {
+                    for (q, gene_q) in clusters[query].loci[0].genes.iter().enumerate() {
+                        for (t, gene_t) in clusters[target].loci[0].genes.iter().enumerate() {
+                            if kmer_candidate_pairs(
+                                &[gene_q.translation.as_bytes()],
+                                &[gene_t.translation.as_bytes()],
+                                options.identity_cutoff,
+                                options.prefilter.unwrap(),
+                            )
+                            .is_empty()
+                            {
+                                continue;
+                            }
+                            let result = aligner
+                                .analyse_pairs(
+                                    &[gene_q.translation.as_bytes()],
+                                    &[gene_t.translation.as_bytes()],
+                                    [crate::ProteinPair {
+                                        query_index: 0,
+                                        target_index: 0,
+                                    }],
+                                    options.identity_cutoff,
+                                    |_| {},
+                                )
+                                .unwrap();
+                            for m in result.matches {
+                                expected.push(crate::Link {
+                                    query: crate::GeneRef {
+                                        cluster: query,
+                                        locus: 0,
+                                        gene: q,
+                                    },
+                                    target: crate::GeneRef {
+                                        cluster: target,
+                                        locus: 0,
+                                        gene: t,
+                                    },
+                                    identity: m.identity,
+                                    similarity: m.similarity,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            let actual = super::cross_cluster_links_from(&clusters, first_new, options).unwrap();
+            assert_eq!(
+                actual
+                    .0
+                    .links_in_analysis_order(first_new)
+                    .collect::<Vec<_>>(),
+                expected
+            );
         }
     }
 
@@ -477,9 +590,8 @@ ORIGIN
             assert!(analyse(&files, options).is_err());
             let mut reported = false;
             assert!(
-                super::PreparedAlignment::new(&original.clusters, 0, options, |_, _| reported =
-                    true)
-                .is_err()
+                super::Alignment::new(&original.clusters, 0, options, |_, _| { reported = true })
+                    .is_err()
             );
             assert!(!reported);
             let mut analysis = original.clone();

@@ -35,6 +35,13 @@ function releaseFileParser() {
   fileParser = null;
 }
 
+function transferAnalysisLinks(result) {
+  const links = result.analysisSession.analysis.links;
+  self.postMessage({ type: 'post-process', result },
+    [...Object.values(links).map(column => column.buffer),
+      result.similarityMatrix.queryCoverage.buffer, result.similarityMatrix.targetCoverage.buffer]);
+}
+
 self.onmessage = async ({ data }) => {
   try {
     await initializeWasm(data.wasmModule);
@@ -54,7 +61,9 @@ self.onmessage = async ({ data }) => {
       });
       const parsed = fileParser.finish(filterProgress);
       releaseFileParser();
-      self.postMessage({ type: "parsed", parsed, wasmModule });
+      const candidateBuffers = parsed.candidatePairs?.query ? [parsed.candidatePairs.query.buffer, parsed.candidatePairs.target.buffer] : [];
+      if (parsed.members) candidateBuffers.push(parsed.members.offsets.buffer, parsed.members.genes.buffer);
+      self.postMessage({ type: "parsed", parsed, wasmModule }, candidateBuffers);
     } else if (data.type === "analyse-batch") {
       alignmentWorker ||= new AlignmentWorker();
       const progress = processedPairs => self.postMessage({
@@ -63,13 +72,18 @@ self.onmessage = async ({ data }) => {
         processedPairs,
       });
       const result = alignmentWorker.analyse_batch(data.proteins, data.batch, data.pairs, data.identity, progress);
+      const links = result.links;
+      const query = Uint32Array.from(links.query, index => data.indexes[index]);
+      const target = Uint32Array.from(links.target, index => data.indexes[index]);
+      const identity = Float32Array.from(links.identity);
+      const similarity = Float32Array.from(links.similarity);
       self.postMessage({
         type: "tile-result",
-        links: result.links,
+        links: { query, target, identity, similarity },
         alignmentCount: result.alignmentCount,
         taskIndex: data.taskIndex,
         pairCount: result.pairCount,
-      });
+      }, [query.buffer, target.buffer, identity.buffer, similarity.buffer]);
     } else if (data.type === "post-process") {
       const progress = data.reportProgress
         ? update => self.postMessage({ type: "post-process-progress", ...update })
@@ -78,15 +92,25 @@ self.onmessage = async ({ data }) => {
         data.layout,
         data.proteins,
         data.links,
+        data.members,
         data.groupDefinitions,
         data.settings,
         data.useFileOrder,
         progress,
       );
-      self.postMessage({ type: "post-process", result });
+      transferAnalysisLinks(result);
     } else if (data.type === "open-session") {
-      const result = open_session(data.session);
-      self.postMessage({ type: "post-process", result });
+      const { parseProjectFile, archiveMarker } = await import('./viewer/project.mjs');
+      self.postMessage({ type: "post-process-progress", stage: "reading" });
+      const saved = await parseProjectFile(data.file);
+      self.postMessage({ type: "post-process-progress", stage: "scoring" });
+      const result = open_session(saved.analysis);
+      const archiveBase = saved[archiveMarker] || null;
+      const links = saved.analysis.analysis.links;
+      const transfer = Object.values(links)
+        .filter(ArrayBuffer.isView).map(column => column.buffer);
+      transfer.push(result.similarityMatrix.queryCoverage.buffer, result.similarityMatrix.targetCoverage.buffer);
+      self.postMessage({ type: "post-process", result: { saved, analysis: result, archiveBase } }, [...new Set(transfer)]);
     } else {
       throw new Error("Unsupported worker request. Reload the page and try again.");
     }

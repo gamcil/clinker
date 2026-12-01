@@ -64,8 +64,8 @@ pub(crate) fn kmer_candidate_pairs_with_progress(
     .collect()
 }
 
-/// Select cross-cluster pairs, caching each protein's words and indexing one target
-/// cluster at a time. Output indices refer to `proteins`, sorted by cluster pair
+/// Select cross-cluster pairs using an inverted index of each protein's words.
+/// Output indices refer to `proteins`, sorted by cluster pair
 /// then protein indices, with the lower cluster ID as query. `clusters` must
 /// contain one ID per protein.
 pub(crate) fn cluster_kmer_candidate_pairs_with_progress(
@@ -111,38 +111,48 @@ fn cluster_candidates<K: Copy + Ord + Hash + TryFrom<u64>>(
         .iter()
         .map(|protein| distinct_kmers::<K>(protein, prefilter.kmer_size))
         .collect::<Vec<_>>();
+    let mut index = HashMap::<K, Vec<usize>>::new();
+    for (target, protein_words) in words.iter().enumerate() {
+        for &word in protein_words.iter() {
+            index.entry(word).or_default().push(target);
+        }
+    }
     let mut candidates = Vec::new();
     let mut counts = vec![0; proteins.len()];
     let mut touched = Vec::new();
     let mut completed = 0;
-    for (target_group, targets) in groups.iter().enumerate().skip(1) {
-        let mut index = HashMap::<K, Vec<usize>>::new();
-        for &target in targets {
-            for &word in &words[target] {
-                index.entry(word).or_default().push(target);
-            }
+    let mut remaining = proteins.len();
+    for queries in &groups {
+        remaining -= queries.len();
+        if remaining == 0 {
+            break;
         }
-        for queries in &groups[..target_group] {
-            for &query in queries {
-                count_shared_words(&words[query], &index, &mut counts, &mut touched);
-                for target in touched.drain(..) {
-                    let shared = std::mem::take(&mut counts[target]);
-                    if shared >= prefilter.min_shared_kmers
-                        && can_reach_identity(
-                            proteins[query].len(),
-                            proteins[target].len(),
-                            identity_cutoff,
-                        )
-                    {
-                        candidates.push(ProteinPair {
-                            query_index: query,
-                            target_index: target,
-                        });
-                    }
+        for &query in queries {
+            count_shared_words(
+                &words[query],
+                &index,
+                clusters,
+                clusters[query],
+                &mut counts,
+                &mut touched,
+            );
+            for target in touched.drain(..) {
+                let shared = std::mem::take(&mut counts[target]);
+                if shared >= prefilter.min_shared_kmers
+                    && can_reach_identity(
+                        proteins[query].len(),
+                        proteins[target].len(),
+                        identity_cutoff,
+                    )
+                {
+                    candidates.push(ProteinPair {
+                        query_index: query,
+                        target_index: target,
+                    });
                 }
-                completed += targets.len();
-                progress(completed, total);
             }
+            completed += remaining;
+            progress(completed, total);
         }
     }
     candidates.sort_unstable_by_key(|pair| {
@@ -161,12 +171,17 @@ fn cluster_candidates<K: Copy + Ord + Hash + TryFrom<u64>>(
 fn count_shared_words<K: Eq + Hash>(
     words: &[K],
     index: &HashMap<K, Vec<usize>>,
+    clusters: &[usize],
+    query_cluster: usize,
     counts: &mut [usize],
     touched: &mut Vec<usize>,
 ) {
     for word in words {
         if let Some(targets) = index.get(word) {
             for &target in targets {
+                if clusters[target] <= query_cluster {
+                    continue;
+                }
                 if counts[target] == 0 {
                     touched.push(target);
                 }
@@ -176,7 +191,7 @@ fn count_shared_words<K: Eq + Hash>(
     }
 }
 
-fn distinct_kmers<K: Ord + TryFrom<u64>>(protein: &[u8], kmer_size: usize) -> Box<[K]> {
+pub(crate) fn distinct_kmers<K: Ord + TryFrom<u64>>(protein: &[u8], kmer_size: usize) -> Box<[K]> {
     let mut normalised = Vec::with_capacity(protein.len());
     normalise_protein(protein, &mut normalised);
     let mut words = normalised

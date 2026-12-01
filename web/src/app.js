@@ -1,7 +1,8 @@
 import { mountRunInputs } from "./run-inputs.mjs";
-import { parseInputFiles, postProcess, openAnalysisSession } from "./analysis.mjs";
+import { parseInputFiles, postProcess, openAnalysisProject } from "./analysis.mjs";
+import { compactAnalysisLinks } from "./viewer/compact-links.mjs";
 import { analyseTilesInWorkerPool } from "./alignment.mjs";
-import { parseProject } from "./viewer/project.mjs";
+import { archiveMarker } from "./viewer/project.mjs";
 import { Workflow } from "./workflow.mjs";
 import { mountTreeImport } from "./tree-import.mjs";
 import { mountAnnotationImport } from "./annotation-import.mjs";
@@ -251,7 +252,6 @@ function mountImportedPlot(saved) {
 
 function retainAnalysisResult(result) {
   latestSimilarity = result.similarityMatrix;
-  viewer.setAnalysis(result.analysisSession);
 }
 
 loadClinkerFileButton.addEventListener("click", () => clinkerFileInput.click());
@@ -262,9 +262,10 @@ clinkerFileInput.addEventListener("change", () => {
   if (!file) return;
   runWorkflow(async workflow => {
     setRunStatus("Opening project…");
-    const saved = parseProject(await workflow.readFile(file, true));
-    workflow.throwIfCancelled();
-    const analysisResult = await openAnalysisSession(saved.analysis, workflow);
+    const { saved, analysis: analysisResult, archiveBase } = await openAnalysisProject(file, workflow, ({ stage }) => {
+      setRunStatus(stage === 'scoring' ? 'Restoring analysis…' : 'Reading project…');
+    });
+    if (archiveBase) Object.defineProperty(saved, archiveMarker, { value: archiveBase });
     workflow.throwIfCancelled();
     mountImportedPlot(saved);
     treeImport.restoreTrees(saved);
@@ -325,7 +326,7 @@ async function analyseFiles(files, workflow) {
   }
   setRunStep("align", "active", "Aligning genes… 0%", { progress: 0 });
   const alignmentResult = settings.noAlign
-    ? { links: [], alignmentCount: 0 }
+    ? { links: { query: new Uint32Array(), target: new Uint32Array(), identity: new Float32Array(), similarity: new Float32Array() }, alignmentCount: 0 }
     : await analyseTilesInWorkerPool(
       parsed,
       identity,
@@ -342,11 +343,11 @@ async function analyseFiles(files, workflow) {
     "complete",
     settings.noAlign
       ? "Skipped protein alignment"
-      : `Ran ${alignmentCount.toLocaleString()} alignments · retained ${links.length.toLocaleString()} links`,
+      : `Ran ${alignmentCount.toLocaleString()} ${parsed.members ? 'distinct sequence ' : ''}alignments`,
   );
   setRunStep("order", "active", "Scoring cluster pairs…", { progress: 0 });
   const result = await postProcess(
-    { layout: parsed.layout, proteins: parsed.proteins, links, groupDefinitions,
+    { layout: parsed.layout, proteins: parsed.proteins, links, members: parsed.members, groupDefinitions,
       settings, useFileOrder, wasmModule: parsed.wasmModule },
     ({ stage, completed, total }) => {
       if (stage === "similarity") {
@@ -373,30 +374,23 @@ async function analyseFiles(files, workflow) {
           );
         }
       } else if (stage === "groups") {
-        const linkTotal = total / 2;
         if (completed >= total) {
-          setRunStep(
-            "groups",
-            "complete",
-            `Grouped ${linkTotal.toLocaleString()} links`,
-          );
+          setRunStep("groups", "complete", "Built homology groups");
           return;
         }
-        const indexing = completed <= linkTotal;
-        const phaseCompleted = indexing ? completed : completed - linkTotal;
         setRunStep(
           "groups",
           "active",
-          indexing
-            ? `Indexed ${phaseCompleted.toLocaleString()} of ${linkTotal.toLocaleString()} links…`
-            : `Grouped ${phaseCompleted.toLocaleString()} of ${linkTotal.toLocaleString()} links…`,
+          "Building homology groups…",
           { progress: progressPercent(completed, total) },
         );
       } else if (stage === "layout") {
         setRunStep(
           "layout",
           "active",
-          `Arranged ${completed.toLocaleString()} of ${total.toLocaleString()} clusters…`,
+          completed >= total
+            ? "Preparing figure data…"
+            : `Arranged ${completed.toLocaleString()} of ${total.toLocaleString()} clusters…`,
           { progress: progressPercent(completed, total) },
         );
       }
@@ -404,13 +398,14 @@ async function analyseFiles(files, workflow) {
     workflow,
   );
   workflow.throwIfCancelled();
+  const retainedLinkCount = result.retainedLinkCount;
   const plotData = result.plotData;
   if (resolvedRunTree) plotData.tree = bindInputTree(resolvedRunTree, plotData.clusters, settings.genbank.asSeparateClusters);
-  const summary = `Analysis complete · ${plotData.clusters.length.toLocaleString()} clusters · ${plotData.links.length.toLocaleString()} retained links`;
+  const summary = `Analysis complete · ${plotData.clusters.length.toLocaleString()} clusters · ${result.retainedLinkCount.toLocaleString()} retained links`;
   setRunStep(
     "groups",
     "complete",
-    `Built ${plotData.groups.length.toLocaleString()} homology groups from ${links.length.toLocaleString()} links`,
+    `Built ${plotData.groups.length.toLocaleString()} homology groups from ${retainedLinkCount.toLocaleString()} links`,
   );
   const locusCount = plotData.clusters.reduce(
     (count, cluster) => count + cluster.loci.length,
@@ -418,16 +413,27 @@ async function analyseFiles(files, workflow) {
   );
   setRunStep(
     "layout",
-    "complete",
-    `Arranged ${plotData.clusters.length.toLocaleString()} clusters · ${locusCount.toLocaleString()} loci`,
+    "active",
+    "Rendering figure…",
   );
 
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  workflow.throwIfCancelled();
+
   treeImport.close();
-  viewer.mount(plotData, { analysis: result.analysisSession });
+  const compactLinks = compactAnalysisLinks(result.analysisSession, globalThis.ClusterMap.FactorisedMatches);
+  if (!compactLinks) throw new Error('Could not prepare compact analysis links.');
+  plotData.links = compactLinks;
+  viewer.mount(plotData, { analysis: result.analysisSession, base: compactLinks });
   latestSimilarity = result.similarityMatrix;
   treeImport.bind();
   treeImport.setDendrogram(result.clusteringDendrogram);
   viewer.refreshEditor();
+  setRunStep(
+    "layout",
+    "complete",
+    `Arranged ${plotData.clusters.length.toLocaleString()} clusters · ${locusCount.toLocaleString()} loci`,
+  );
   setPlotStatus(summary);
   return true;
 }

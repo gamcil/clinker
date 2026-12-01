@@ -24,44 +24,43 @@ pub enum ValidationError {
     Link { link: usize, reason: &'static str },
     #[error("cluster order must include every cluster exactly once")]
     ClusterOrder,
+    #[error("invalid sequence matches: {0}")]
+    SequenceMatches(&'static str),
 }
 
 impl Analysis {
     pub fn validate(&self) -> Result<(), ValidationError> {
         validate_clusters(&self.clusters, 0)?;
-        let mut pairs = HashSet::new();
-        for (index, link) in self.links.iter().enumerate() {
-            for (endpoint, reference) in [("query", link.query), ("target", link.target)] {
+        self.links
+            .validate()
+            .map_err(ValidationError::SequenceMatches)?;
+        let mut genes = HashSet::new();
+        for members in self.links.members.iter() {
+            for &reference in members {
                 if self
                     .clusters
                     .get(reference.cluster)
-                    .and_then(|cluster| cluster.loci.get(reference.locus))
-                    .and_then(|locus| locus.genes.get(reference.gene))
+                    .and_then(|c| c.loci.get(reference.locus))
+                    .and_then(|l| l.genes.get(reference.gene))
                     .is_none()
                 {
-                    return Err(ValidationError::GeneReference {
-                        link: index,
-                        endpoint,
-                        reference,
-                    });
+                    return Err(ValidationError::SequenceMatches("invalid gene reference"));
+                }
+                if !genes.insert(reference) {
+                    return Err(ValidationError::SequenceMatches(
+                        "gene appears in multiple memberships",
+                    ));
                 }
             }
-            let reason = if link.query.cluster >= link.target.cluster {
-                Some("query cluster must precede target cluster")
-            } else if !(0.0..=1.0).contains(&link.identity)
-                || !(link.identity..=1.0).contains(&link.similarity)
-            {
-                Some("scores must satisfy 0 <= identity <= similarity <= 1")
-            } else if !pairs.insert((link.query, link.target)) {
-                Some("duplicate gene pair")
-            } else {
-                None
-            };
-            if let Some(reason) = reason {
-                return Err(ValidationError::Link {
-                    link: index,
-                    reason,
-                });
+        }
+        let mut targets = vec![Vec::new(); self.links.members.offsets().len() - 1];
+        for (&query, &target) in self.links.query.iter().zip(&self.links.target) {
+            targets[query as usize].push(target);
+        }
+        for targets in &mut targets {
+            targets.sort_unstable();
+            if targets.windows(2).any(|pair| pair[0] == pair[1]) {
+                return Err(ValidationError::SequenceMatches("duplicate sequence match"));
             }
         }
         Ok(())

@@ -2,9 +2,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Analysis, GeneRef, Link};
+#[cfg(test)]
+use crate::Link;
+use crate::{Analysis, Cluster, GeneRef, SequenceMatches};
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct LocusPlacement {
     pub locus: usize,
     pub reversed: bool,
@@ -34,15 +36,36 @@ pub(crate) fn auto_locus_layouts_with_progress(
     cluster_order: &[usize],
     mut progress: impl FnMut(usize),
 ) -> Vec<Vec<LocusPlacement>> {
-    let scores = link_scores(&analysis.links);
-    let neighbours = link_neighbours(&scores);
+    let neighbours = FactorisedNeighbourIndex::new(&analysis.links);
+    let mut parents = (0..analysis.clusters.len()).collect::<Vec<_>>();
+    for link in analysis.links.links(0) {
+        union_components(&mut parents, link.query.cluster, link.target.cluster);
+    }
+    auto_locus_layouts_inner(
+        &analysis.clusters,
+        cluster_order,
+        &neighbours,
+        parents,
+        &mut progress,
+    )
+}
+
+fn auto_locus_layouts_inner(
+    clusters: &[Cluster],
+    cluster_order: &[usize],
+    neighbours: &impl NeighbourSource,
+    parents: Vec<usize>,
+    progress: &mut impl FnMut(usize),
+) -> Vec<Vec<LocusPlacement>> {
+    progress(0);
     let mut placed = Vec::<Vec<PositionedGene>>::new();
     let mut placed_positions = BTreeMap::<GeneRef, f64>::new();
     let mut placed_loci = BTreeMap::<(usize, usize), usize>::new();
     let mut alignment_row = Vec::new();
+    let mut match_scores = Vec::new();
     let mut layouts = Vec::with_capacity(cluster_order.len());
     for &cluster_index in cluster_order {
-        let cluster = &analysis.clusters[cluster_index];
+        let cluster = &clusters[cluster_index];
         let mut layout = cluster
             .loci
             .iter()
@@ -50,25 +73,37 @@ pub(crate) fn auto_locus_layouts_with_progress(
             .map(|(locus, locus_data)| {
                 let forward = positioned_genes(cluster_index, locus, locus_data, false);
                 let reverse = positioned_genes(cluster_index, locus, locus_data, true);
-                let references = forward
-                    .iter()
-                    .filter_map(|gene| neighbours.get(&gene.reference))
-                    .flatten()
-                    .filter_map(|(gene, _)| placed_loci.get(&(gene.cluster, gene.locus)).copied())
-                    .collect::<BTreeSet<_>>();
-                let mut best_score = |target: &[PositionedGene]| {
-                    references
-                        .iter()
-                        .map(|&index| {
-                            alignment_score(target, &placed[index], &scores, &mut alignment_row)
-                        })
-                        .fold(0.0_f64, f64::max)
-                };
-                let forward_score = best_score(&forward);
-                let reverse_score = best_score(&reverse);
+                let mut references = BTreeSet::new();
+                for gene in &forward {
+                    neighbours.visit(gene.reference, None, &mut |other, _| {
+                        if let Some(&index) = placed_loci.get(&(other.cluster, other.locus)) {
+                            references.insert(index);
+                        }
+                    });
+                }
+                let mut forward_score = 0.0_f64;
+                let mut reverse_score = 0.0_f64;
+                for index in references {
+                    let reference = &placed[index];
+                    fill_match_scores(&forward, reference, neighbours, &mut match_scores);
+                    forward_score = forward_score.max(alignment_score(
+                        &match_scores,
+                        forward.len(),
+                        reference.len(),
+                        false,
+                        &mut alignment_row,
+                    ));
+                    reverse_score = reverse_score.max(alignment_score(
+                        &match_scores,
+                        forward.len(),
+                        reference.len(),
+                        true,
+                        &mut alignment_row,
+                    ));
+                }
                 let reversed = reverse_score > forward_score;
                 let positioned = if reversed { &reverse } else { &forward };
-                let placement = consensus_placement(positioned, &neighbours, &placed_positions);
+                let placement = consensus_placement(positioned, neighbours, &placed_positions);
                 LocusPlacement {
                     locus,
                     reversed,
@@ -108,7 +143,7 @@ pub(crate) fn auto_locus_layouts_with_progress(
         layouts.push(layout);
         progress(layouts.len());
     }
-    center_disconnected_components(analysis, cluster_order, &mut layouts);
+    center_disconnected_components(clusters, parents, cluster_order, &mut layouts);
     if cluster_order.is_empty() {
         progress(0);
     }
@@ -120,26 +155,22 @@ pub(crate) fn auto_locus_layouts_with_progress(
 /// other component on it so arbitrary locus lengths cannot create large
 /// horizontal jumps between otherwise coherent blocks.
 fn center_disconnected_components(
-    analysis: &Analysis,
+    clusters: &[Cluster],
+    mut parents: Vec<usize>,
     cluster_order: &[usize],
     layouts: &mut [Vec<LocusPlacement>],
 ) {
     let Some(&reference_cluster) = cluster_order.first() else {
         return;
     };
-    let mut parents = (0..analysis.clusters.len()).collect::<Vec<_>>();
-    for link in &analysis.links {
-        union_components(&mut parents, link.query.cluster, link.target.cluster);
-    }
-
     let mut extents = BTreeMap::<usize, (f64, f64)>::new();
     for (&cluster_index, layout) in cluster_order.iter().zip(layouts.iter()) {
-        let root = component_root(&parents, cluster_index);
+        let root = component_root(&mut parents, cluster_index);
         for placement in layout {
             let Some(offset) = placement.offset else {
                 continue;
             };
-            let locus = &analysis.clusters[cluster_index].loci[placement.locus];
+            let locus = &clusters[cluster_index].loci[placement.locus];
             let end = offset + (locus.end - locus.start) as f64;
             extents
                 .entry(root)
@@ -151,7 +182,7 @@ fn center_disconnected_components(
         }
     }
 
-    let reference_root = component_root(&parents, reference_cluster);
+    let reference_root = component_root(&mut parents, reference_cluster);
     let Some(&(reference_start, reference_end)) = extents.get(&reference_root) else {
         return;
     };
@@ -162,7 +193,7 @@ fn center_disconnected_components(
         .collect::<BTreeMap<_, _>>();
 
     for (&cluster_index, layout) in cluster_order.iter().zip(layouts.iter_mut()) {
-        let shift = shifts[&component_root(&parents, cluster_index)];
+        let shift = shifts[&component_root(&mut parents, cluster_index)];
         for placement in layout {
             if let Some(offset) = &mut placement.offset {
                 *offset += shift;
@@ -171,8 +202,9 @@ fn center_disconnected_components(
     }
 }
 
-fn component_root(parents: &[usize], mut cluster: usize) -> usize {
+fn component_root(parents: &mut [usize], mut cluster: usize) -> usize {
     while parents[cluster] != cluster {
+        parents[cluster] = parents[parents[cluster]];
         cluster = parents[cluster];
     }
     cluster
@@ -266,54 +298,216 @@ fn positioned_genes(
         .collect()
 }
 
-fn link_scores(links: &[Link]) -> BTreeMap<(GeneRef, GeneRef), f64> {
-    let mut scores = BTreeMap::new();
+trait NeighbourSource {
+    fn visit(
+        &self,
+        gene: GeneRef,
+        locus: Option<(usize, usize)>,
+        visit: &mut dyn FnMut(GeneRef, f32),
+    );
+}
+
+struct FactorisedNeighbourIndex<'a> {
+    matches: &'a SequenceMatches,
+    gene_sets: BTreeMap<GeneRef, usize>,
+    outgoing: Vec<Vec<usize>>,
+    incoming: Vec<Vec<usize>>,
+}
+
+impl<'a> FactorisedNeighbourIndex<'a> {
+    fn new(matches: &'a SequenceMatches) -> Self {
+        let sets = matches.members.offsets().len() - 1;
+        let mut gene_sets = BTreeMap::new();
+        for (set, members) in matches.members.iter().enumerate() {
+            for &gene in members {
+                gene_sets.insert(gene, set);
+            }
+        }
+        let mut outgoing = vec![Vec::new(); sets];
+        let mut incoming = vec![Vec::new(); sets];
+        for i in 0..matches.query.len() {
+            outgoing[matches.query[i] as usize].push(i);
+            incoming[matches.target[i] as usize].push(i);
+        }
+        Self {
+            matches,
+            gene_sets,
+            outgoing,
+            incoming,
+        }
+    }
+}
+
+impl NeighbourSource for FactorisedNeighbourIndex<'_> {
+    fn visit(
+        &self,
+        gene: GeneRef,
+        locus: Option<(usize, usize)>,
+        visit: &mut dyn FnMut(GeneRef, f32),
+    ) {
+        let Some(&set) = self.gene_sets.get(&gene) else {
+            return;
+        };
+        let mut found = Vec::new();
+        for (outgoing, entries) in [(true, &self.outgoing[set]), (false, &self.incoming[set])] {
+            for &index in entries {
+                let other_set = if outgoing {
+                    self.matches.target[index]
+                } else {
+                    self.matches.query[index]
+                };
+                let members = &self.matches.members[other_set as usize];
+                let (start, end) = if let Some(locus) = locus {
+                    (
+                        members.partition_point(|other| (other.cluster, other.locus) < locus),
+                        members.partition_point(|other| (other.cluster, other.locus) <= locus),
+                    )
+                } else {
+                    (0, members.len())
+                };
+                for &other in &members[start..end] {
+                    if (outgoing && gene.cluster < other.cluster)
+                        || (!outgoing && other.cluster < gene.cluster)
+                    {
+                        found.push((other, self.matches.identity[index]));
+                    }
+                }
+            }
+        }
+        found.sort_unstable_by_key(|(other, _)| *other);
+        for (other, score) in found {
+            visit(other, score);
+        }
+    }
+}
+
+#[cfg(test)]
+struct NeighbourIndex {
+    genes: Vec<GeneRef>,
+    indices: BTreeMap<GeneRef, usize>,
+    links: Vec<Vec<(u32, f32)>>,
+}
+
+#[cfg(test)]
+impl NeighbourIndex {
+    fn get(&self, gene: &GeneRef) -> Option<&[(u32, f32)]> {
+        self.indices.get(gene).map(|&i| self.links[i].as_slice())
+    }
+}
+
+#[cfg(test)]
+impl NeighbourSource for NeighbourIndex {
+    fn visit(
+        &self,
+        gene: GeneRef,
+        locus: Option<(usize, usize)>,
+        visit: &mut dyn FnMut(GeneRef, f32),
+    ) {
+        let Some(links) = self.get(&gene) else {
+            return;
+        };
+        let start = locus.map_or(0, |locus| {
+            links.partition_point(|(other, _)| {
+                let other = self.genes[*other as usize];
+                (other.cluster, other.locus) < locus
+            })
+        });
+        for &(other, score) in &links[start..] {
+            let other = self.genes[other as usize];
+            if let Some(locus) = locus
+                && (other.cluster, other.locus) != locus
+            {
+                break;
+            }
+            visit(other, score);
+        }
+    }
+}
+
+#[cfg(test)]
+fn link_neighbours(links: &[Link]) -> NeighbourIndex {
+    let mut counts = BTreeMap::<GeneRef, usize>::new();
     for link in links {
-        let key = ordered_pair(link.query, link.target);
-        scores
-            .entry(key)
-            .and_modify(|score: &mut f64| *score = (*score).max(link.identity as f64))
-            .or_insert(link.identity as f64);
+        *counts.entry(link.query).or_default() += 1;
+        *counts.entry(link.target).or_default() += 1;
     }
-    scores
-}
-
-fn link_neighbours(
-    scores: &BTreeMap<(GeneRef, GeneRef), f64>,
-) -> BTreeMap<GeneRef, Vec<(GeneRef, f64)>> {
-    let mut neighbours = BTreeMap::<GeneRef, Vec<(GeneRef, f64)>>::new();
-    for (&(left, right), &score) in scores {
-        neighbours.entry(left).or_default().push((right, score));
-        neighbours.entry(right).or_default().push((left, score));
+    let mut genes = Vec::with_capacity(counts.len());
+    let mut indices = BTreeMap::new();
+    let mut neighbours = Vec::with_capacity(counts.len());
+    for (gene, count) in counts {
+        indices.insert(gene, genes.len());
+        genes.push(gene);
+        neighbours.push(Vec::with_capacity(count));
     }
-    neighbours
-}
-
-fn ordered_pair(one: GeneRef, two: GeneRef) -> (GeneRef, GeneRef) {
-    if one <= two { (one, two) } else { (two, one) }
+    assert!(
+        u32::try_from(genes.len()).is_ok(),
+        "too many genes for the neighbour index"
+    );
+    for link in links {
+        let query = indices[&link.query];
+        let target = indices[&link.target];
+        neighbours[query].push((target as u32, link.identity));
+        neighbours[target].push((query as u32, link.identity));
+    }
+    for links in &mut neighbours {
+        links.sort_unstable_by_key(|(gene, _)| *gene);
+        links.dedup_by(|later, earlier| {
+            if later.0 != earlier.0 {
+                return false;
+            }
+            earlier.1 = earlier.1.max(later.1);
+            true
+        });
+    }
+    NeighbourIndex {
+        genes,
+        indices,
+        links: neighbours,
+    }
 }
 
 const MISMATCH_PENALTY: f64 = -1.0;
 const GAP_PENALTY: f64 = -0.25;
 
+fn fill_match_scores(
+    target: &[PositionedGene],
+    reference: &[PositionedGene],
+    neighbours: &impl NeighbourSource,
+    scores: &mut Vec<f64>,
+) {
+    scores.clear();
+    scores.resize(target.len() * reference.len(), MISMATCH_PENALTY);
+    let Some(first) = reference.first() else {
+        return;
+    };
+    let locus = (first.reference.cluster, first.reference.locus);
+    let reversed = first.reference.gene != 0;
+    for (i, gene) in target.iter().enumerate() {
+        neighbours.visit(gene.reference, Some(locus), &mut |other, score| {
+            let j = if reversed {
+                reference.len() - 1 - other.gene
+            } else {
+                other.gene
+            };
+            scores[i * reference.len() + j] = f64::from(score);
+        });
+    }
+}
+
 fn consensus_placement(
     target: &[PositionedGene],
-    neighbours: &BTreeMap<GeneRef, Vec<(GeneRef, f64)>>,
+    neighbours: &impl NeighbourSource,
     placed_positions: &BTreeMap<GeneRef, f64>,
 ) -> Option<(f64, f64)> {
     let mut anchors = Vec::new();
     let mut offsets = Vec::new();
     for target_gene in target {
-        let Some(linked_genes) = neighbours.get(&target_gene.reference) else {
-            continue;
-        };
-        for &(reference, weight) in linked_genes {
-            let Some(&reference_position) = placed_positions.get(&reference) else {
-                continue;
-            };
-            anchors.push((reference_position, weight));
-            offsets.push((reference_position - target_gene.position, weight));
-        }
+        neighbours.visit(target_gene.reference, None, &mut |reference, weight| {
+            if let Some(&reference_position) = placed_positions.get(&reference) {
+                anchors.push((reference_position, f64::from(weight)));
+                offsets.push((reference_position - target_gene.position, f64::from(weight)));
+            }
+        });
     }
     Some((weighted_median(anchors)?, weighted_median(offsets)?))
 }
@@ -334,25 +528,21 @@ fn weighted_median(mut values: Vec<(f64, f64)>) -> Option<f64> {
 // Orientation needs only the best collinear-link score. Placement uses the
 // consensus anchors, so no traceback or full score matrix is needed here.
 fn alignment_score(
-    target: &[PositionedGene],
-    reference: &[PositionedGene],
-    scores: &BTreeMap<(GeneRef, GeneRef), f64>,
+    scores: &[f64],
+    target_len: usize,
+    reference_len: usize,
+    reversed: bool,
     row: &mut Vec<f64>,
 ) -> f64 {
-    row.resize(reference.len() + 1, 0.0);
+    row.resize(reference_len + 1, 0.0);
     row.fill(0.0);
     let mut best = 0.0_f64;
-    for target_gene in target {
+    for i in 0..target_len {
+        let target_index = if reversed { target_len - 1 - i } else { i };
+        let scores_row = &scores[target_index * reference_len..(target_index + 1) * reference_len];
         let mut diagonal = 0.0;
-        for (j, reference_gene) in reference.iter().enumerate() {
+        for (j, &match_score) in scores_row.iter().enumerate() {
             let above = row[j + 1];
-            let match_score = scores
-                .get(&ordered_pair(
-                    target_gene.reference,
-                    reference_gene.reference,
-                ))
-                .copied()
-                .unwrap_or(MISMATCH_PENALTY);
             let value = (diagonal + match_score)
                 .max(above + GAP_PENALTY)
                 .max(row[j] + GAP_PENALTY)
@@ -367,8 +557,136 @@ fn alignment_score(
 
 #[cfg(test)]
 mod tests {
-    use super::{auto_locus_layouts, weighted_median};
+    use super::{
+        GAP_PENALTY, MISMATCH_PENALTY, alignment_score, auto_locus_layouts, fill_match_scores,
+        link_neighbours, positioned_genes, weighted_median,
+    };
     use crate::{Analysis, Cluster, Gene, GeneRef, Link, Locus};
+
+    #[test]
+    fn factorised_layout_matches_expanded_links() {
+        use crate::{SequenceMatches, SequenceMemberships};
+        let gene = |cluster, locus, gene| GeneRef {
+            cluster,
+            locus,
+            gene,
+        };
+        let matches = SequenceMatches {
+            members: SequenceMemberships::from_groups(vec![
+                vec![gene(0, 0, 0), gene(1, 0, 1), gene(2, 1, 2)],
+                vec![gene(0, 0, 1), gene(1, 1, 0), gene(2, 0, 2)],
+                vec![gene(0, 1, 0), gene(1, 0, 2), gene(2, 1, 0)],
+            ]),
+            query: vec![0, 1, 2, 0, 1, 2],
+            target: vec![0, 1, 2, 1, 2, 0],
+            identity: vec![1.0, 1.0, 1.0, 0.6, 0.7, 0.8],
+            similarity: vec![1.0, 1.0, 1.0, 0.7, 0.8, 0.9],
+        };
+        let clusters = vec![cluster(2, 3), cluster(2, 3), cluster(2, 3)];
+        let analysis = Analysis {
+            clusters,
+            links: matches.clone(),
+        };
+        for order in [[0, 1, 2], [2, 0, 1], [1, 2, 0]] {
+            let baseline = Analysis {
+                clusters: analysis.clusters.clone(),
+                links: crate::alignment::test_matches(matches.links(0).collect()),
+            };
+            let expanded = auto_locus_layouts(&baseline, &order);
+            let compact = auto_locus_layouts(&analysis, &order);
+            assert_eq!(compact, expanded);
+        }
+    }
+
+    #[test]
+    fn neighbour_score_table_matches_hash_lookup_for_both_reference_orientations() {
+        let target_cluster = cluster(1, 5);
+        let reference_cluster = cluster(2, 6);
+        let target = positioned_genes(0, 0, &target_cluster.loci[0], false);
+        let refs = |cluster, locus, gene| GeneRef {
+            cluster,
+            locus,
+            gene,
+        };
+        let mut links = vec![
+            link(refs(0, 0, 0), refs(1, 1, 5)),
+            link(refs(0, 0, 2), refs(1, 1, 0)),
+            link(refs(0, 0, 2), refs(1, 0, 3)),
+            link(refs(0, 0, 4), refs(1, 1, 3)),
+        ];
+        let mut weaker = links[0].clone();
+        weaker.identity = 0.4;
+        links.push(weaker);
+        let neighbours = link_neighbours(&links);
+        for reversed in [false, true] {
+            let reference = positioned_genes(1, 1, &reference_cluster.loci[1], reversed);
+            let mut actual = Vec::new();
+            fill_match_scores(&target, &reference, &neighbours, &mut actual);
+            let expected: Vec<_> = target
+                .iter()
+                .flat_map(|a| {
+                    reference.iter().map(|b| {
+                        links
+                            .iter()
+                            .filter(|link| {
+                                (link.query == a.reference && link.target == b.reference)
+                                    || (link.target == a.reference && link.query == b.reference)
+                            })
+                            .map(|link| f64::from(link.identity))
+                            .reduce(f64::max)
+                            .unwrap_or(MISMATCH_PENALTY)
+                    })
+                })
+                .collect();
+            assert_eq!(actual, expected);
+        }
+        let mut empty = vec![42.0];
+        fill_match_scores(&target, &[], &neighbours, &mut empty);
+        assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn indexed_orientation_scores_match_reference_algorithm() {
+        for target_len in 0..12 {
+            for reference_len in 0..12 {
+                let scores: Vec<_> = (0..target_len * reference_len)
+                    .map(|i| {
+                        if (i * 17 + target_len) % 5 == 0 {
+                            0.3 + (i % 7) as f64 / 10.0
+                        } else {
+                            MISMATCH_PENALTY
+                        }
+                    })
+                    .collect();
+                for reversed in [false, true] {
+                    let mut full = vec![vec![0.0_f64; reference_len + 1]; target_len + 1];
+                    let mut expected = 0.0_f64;
+                    for i in 0..target_len {
+                        let source = if reversed { target_len - 1 - i } else { i };
+                        for j in 0..reference_len {
+                            let score = scores[source * reference_len + j];
+                            let value = (full[i][j] + score)
+                                .max(full[i][j + 1] + GAP_PENALTY)
+                                .max(full[i + 1][j] + GAP_PENALTY)
+                                .max(0.0);
+                            full[i + 1][j + 1] = value;
+                            expected = expected.max(value);
+                        }
+                    }
+                    assert_eq!(
+                        alignment_score(
+                            &scores,
+                            target_len,
+                            reference_len,
+                            reversed,
+                            &mut Vec::new()
+                        ),
+                        expected
+                    );
+                }
+            }
+        }
+    }
 
     fn cluster(loci: usize, genes: usize) -> Cluster {
         Cluster {
@@ -411,7 +729,7 @@ mod tests {
     fn orders_loci_by_anchor_and_flips_reversed_gene_order() {
         let analysis = Analysis {
             clusters: vec![cluster(1, 4), cluster(2, 2)],
-            links: vec![
+            links: crate::alignment::test_matches(vec![
                 link(
                     GeneRef {
                         cluster: 0,
@@ -460,7 +778,7 @@ mod tests {
                         gene: 1,
                     },
                 ),
-            ],
+            ]),
         };
         let layouts = auto_locus_layouts(&analysis, &[0, 1]);
         assert_eq!(layouts[1][0].locus, 1);
@@ -474,7 +792,7 @@ mod tests {
     fn disconnected_root_uses_the_same_position_for_later_alignments() {
         let analysis = Analysis {
             clusters: vec![cluster(2, 2), cluster(1, 2)],
-            links: vec![link(
+            links: crate::alignment::test_matches(vec![link(
                 GeneRef {
                     cluster: 0,
                     locus: 1,
@@ -485,7 +803,7 @@ mod tests {
                     locus: 0,
                     gene: 0,
                 },
-            )],
+            )]),
         };
 
         let layouts = auto_locus_layouts(&analysis, &[0, 1]);
@@ -505,7 +823,7 @@ mod tests {
     fn centres_disconnected_components_on_the_reference_component() {
         let analysis = Analysis {
             clusters: vec![cluster(1, 2), cluster(1, 6)],
-            links: Vec::new(),
+            links: Default::default(),
         };
 
         let layouts = auto_locus_layouts(&analysis, &[0, 1]);
@@ -519,7 +837,7 @@ mod tests {
     fn does_not_chain_an_alignment_across_separate_reference_loci() {
         let analysis = Analysis {
             clusters: vec![cluster(2, 2), cluster(1, 2)],
-            links: vec![
+            links: crate::alignment::test_matches(vec![
                 link(
                     GeneRef {
                         cluster: 0,
@@ -544,7 +862,7 @@ mod tests {
                         gene: 1,
                     },
                 ),
-            ],
+            ]),
         };
 
         let layouts = auto_locus_layouts(&analysis, &[0, 1]);
@@ -574,12 +892,18 @@ mod tests {
         };
         let mut analysis = Analysis {
             clusters: vec![cluster(1, 1), cluster(1, 2)],
-            links: vec![link(gene(0, 0), gene(1, 0)), link(gene(0, 0), gene(1, 1))],
+            links: crate::alignment::test_matches(vec![
+                link(gene(0, 0), gene(1, 0)),
+                link(gene(0, 0), gene(1, 1)),
+            ]),
         };
         let layout = auto_locus_layouts(&analysis, &[0, 1]);
         assert!(!layout[1][0].reversed);
         assert_eq!(layout[1][0].offset, Some(-1.0));
-        analysis.links.reverse();
+        analysis.links.query.reverse();
+        analysis.links.target.reverse();
+        analysis.links.identity.reverse();
+        analysis.links.similarity.reverse();
         let reordered = auto_locus_layouts(&analysis, &[0, 1]);
         assert_eq!(reordered[1][0].reversed, layout[1][0].reversed);
         assert_eq!(reordered[1][0].offset, layout[1][0].offset);

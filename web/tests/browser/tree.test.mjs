@@ -1,8 +1,28 @@
+import { parseProjectFile } from '../../src/viewer/project.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { root, openApp } from './helpers.mjs';
+
+test('tree import rejects a dialog made stale by tree-only replacement', { timeout: 120000 }, async t => {
+  const { page, url } = await openApp(t);
+  await page.goto(url);
+  await page.locator('#load-example').click();
+  await page.waitForFunction(() => !document.querySelector('#edit-plot').disabled);
+  await page.locator('#add-data-menu > summary').click();
+  await page.locator('#manage-tree').click();
+  const tree = await readFile(resolve(root, 'examples', 'bundled-clusters.nwk'));
+  await page.locator('#tree-file').setInputFiles({ name: 'tree.nwk', mimeType: 'text/plain', buffer: tree });
+  await page.waitForFunction(() => !document.querySelector('#apply-tree').disabled);
+  await page.evaluate(() => {
+    const chart = document.querySelector('#plot-editor').chart;
+    chart.tree(chart.data().tree);
+  });
+  await page.locator('#apply-tree').click();
+  assert.equal(await page.locator('#tree-dialog').isVisible(), true);
+  assert.match(await page.locator('#plot-status [role="status"]').textContent(), /figure changed/i);
+});
 
 test('tree import, matching and edited project round-trips preserve the working figure', { timeout: 120000 }, async t => {
   const { page, url } = await openApp(t, { viewport: { width: 1400, height: 900 } });
@@ -47,14 +67,28 @@ test('tree import, matching and edited project round-trips preserve the working 
     const chart = document.querySelector('#plot-editor').chart;
     if (typeof chart.figureBounds !== "function") throw new Error("Pinned clustermap must expose figureBounds");
     window.exportSvgForTest = chart.exportSvg;
+    window.dataForTest = chart.data;
+    window.stateForTest = chart.state;
     chart.exportSvg = () => { throw new Error('Tree framing must not export the figure'); };
+    chart.data = function (...args) {
+      if (args.length) throw new Error('Tree switching must not replace figure data');
+      return window.dataForTest.apply(this, args);
+    };
+    chart.state = function (...args) {
+      if (args.length) throw new Error('Tree framing must not replace chart state');
+      return window.stateForTest.apply(this, args);
+    };
   });
   await chooseOrder('clustering');
   await page.evaluate(() => {
     document.querySelector('#plot-editor').chart.exportSvg = window.exportSvgForTest;
+    document.querySelector('#plot-editor').chart.data = window.dataForTest;
+    document.querySelector('#plot-editor').chart.state = window.stateForTest;
     delete window.exportSvgForTest;
+    delete window.dataForTest;
+    delete window.stateForTest;
   });
-  const dendrogram = await page.evaluate(() => document.querySelector('#plot-editor').chart.project());
+  const dendrogram = await page.evaluate(() => (() => { const chart = document.querySelector('#plot-editor').chart; const data = chart.data(); return { data: { ...data, links: [...data.links.values()] }, state: chart.state(), config: chart.config() }; })());
   assert.equal(await page.locator('#plot-order').getAttribute('data-order'), 'clustering');
   assert.deepEqual(dendrogram.state.clusterOrder, dendrogram.data.clusters.map(cluster => cluster.uid));
   assert.ok(dendrogram.data.tree.nodes.every(node => node.support === undefined));
@@ -84,7 +118,7 @@ test('tree import, matching and edited project round-trips preserve the working 
   await page.locator('#file-menu > summary').click();
   await page.locator('#download-project').click();
   const dendrogramBytes = await readFile(await (await dendrogramDownload).path());
-  const dendrogramProject = JSON.parse(dendrogramBytes);
+  const dendrogramProject = await parseProjectFile(new Blob([dendrogramBytes]));
   assert.equal(dendrogramProject.treeSource, 'clustering');
   assert.deepEqual(dendrogramProject.inactiveTree, initialTree);
   await chooseOrder('tree');
@@ -112,7 +146,7 @@ test('tree import, matching and edited project round-trips preserve the working 
     state.locusOffsets = [...state.locusOffsets.filter(([uid]) => uid !== locus.uid), [locus.uid, 123]];
     chart.state(state);
   });
-  const snapshot = () => page.evaluate(() => document.querySelector('#plot-editor').chart.project());
+  const snapshot = () => page.evaluate(() => (() => { const chart = document.querySelector('#plot-editor').chart; const data = chart.data(); return { data: { ...data, links: [...data.links.values()] }, state: chart.state(), config: chart.config() }; })());
   const before = await snapshot();
   await importTree();
   await loadTree('(A:-1,B);');
@@ -177,17 +211,18 @@ test('tree import, matching and edited project round-trips preserve the working 
   await page.locator('#file-menu > summary').click();
   await page.locator('#download-project').click();
   const bytes = await readFile(await (await download).path());
-  const saved = JSON.parse(bytes);
-  assert.equal(saved.version, 2);
-  assert.deepEqual(saved.data.tree, savedFigure.data.tree);
+  const saved = await parseProjectFile(new Blob([bytes]));
+  assert.equal(saved.version, 3);
+  assert.deepEqual(saved.figure.data.tree, savedFigure.data.tree);
   await chooseOrder('computed');
   assert.deepEqual((await snapshot()).state.clusterOrder, []);
   const pausedDownload = page.waitForEvent('download');
   await page.locator('#file-menu > summary').click();
   await page.locator('#download-project').click();
   const pausedBytes = await readFile(await (await pausedDownload).path());
-  assert.deepEqual(JSON.parse(pausedBytes).inactiveTree, savedFigure.data.tree);
-  assert.equal(JSON.parse(pausedBytes).data.tree, undefined);
+  const paused = await parseProjectFile(new Blob([pausedBytes]));
+  assert.deepEqual(paused.inactiveTree, savedFigure.data.tree);
+  assert.equal(paused.figure.data.tree, undefined);
   await chooseOrder('tree');
   assert.deepEqual((await snapshot()).data.tree, savedFigure.data.tree);
   await importTree();
@@ -244,7 +279,7 @@ test('tree import, matching and edited project round-trips preserve the working 
   await chooseOrder('tree');
   assert.deepEqual((await snapshot()).data.tree, savedFigure.data.tree);
   const invalidProject = structuredClone(saved);
-  invalidProject.data.tree.nodes[0].children.push('missing-node');
+  invalidProject.figure.data.tree.nodes[0].children.push('missing-node');
   await page.locator('#clinker-file').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(invalidProject)) });
   await page.waitForFunction(() => document.querySelector('#run-status').textContent.includes('Invalid tree'));
   assert.deepEqual((await snapshot()).data, savedFigure.data);

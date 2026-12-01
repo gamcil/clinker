@@ -30,7 +30,7 @@ export class Workflow {
     this.#workers.delete(worker);
   }
 
-  request(url, message, onProgress = () => {}) {
+  request(url, message, onProgress = () => {}, transfer = []) {
     const worker = this.worker(url);
     return new Promise((resolve, reject) => {
       let settled = false;
@@ -53,7 +53,7 @@ export class Workflow {
       };
       worker.onerror = event => finish(reject, new Error(event.message || "Worker failed"));
       worker.onmessageerror = () => finish(reject, new Error("Could not read the analysis worker response."));
-      try { worker.postMessage(message); }
+      try { worker.postMessage(message, transfer); }
       catch (error) { finish(reject, error); }
     });
   }

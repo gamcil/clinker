@@ -12,6 +12,8 @@ export const assets = [
   { source: 'node_modules/driver.js/dist/driver.js.mjs', output: 'vendor/driver/driver.js.mjs' },
   { source: 'node_modules/driver.js/dist/driver.css', output: 'vendor/driver/driver.css' },
   { source: 'node_modules/driver.js/license', output: 'LICENSE.driver' },
+  { source: 'node_modules/fflate/esm/browser.js', output: 'vendor/fflate/fflate.mjs' },
+  { source: 'node_modules/fflate/LICENSE', output: 'LICENSE.fflate' },
   { source: 'node_modules/clustermap.js/dist/clustermap.min.js', output: 'vendor/clustermap/clustermap.min.js' },
   { source: 'node_modules/clustermap.js/LICENSE', output: 'LICENSE.clustermap', embedded: 'LICENSE.clustermap' },
   { source: 'node_modules/clustermap.js/dist/editor.mjs', output: 'vendor/clustermap/editor.mjs' },

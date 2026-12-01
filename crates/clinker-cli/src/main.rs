@@ -9,7 +9,7 @@ use portable::html as portable_html;
 use std::{
     collections::BTreeMap,
     fs,
-    io::{self, ErrorKind},
+    io::{self, ErrorKind, Write},
     path::{Path, PathBuf},
 };
 
@@ -179,7 +179,16 @@ fn main() -> std::process::ExitCode {
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
     if let Some(path) = args.open_project.as_ref() {
-        let project = ClinkerProject::from_json(&fs::read(path)?)?;
+        use std::io::{Read, Seek};
+        let mut file = fs::File::open(path)?;
+        let mut signature = [0; 2];
+        let count = file.read(&mut signature)?;
+        file.rewind()?;
+        let project = if count == 2 && signature == *b"PK" {
+            ClinkerProject::from_archive(file)?
+        } else {
+            ClinkerProject::from_json(&fs::read(path)?)?
+        };
         let similarities = project.analysis.analysis.cluster_similarity_matrix()?;
         return viewer::serve(&project, &similarities, args.no_browser);
     }
@@ -224,7 +233,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         AnalysisSession::new(
             Analysis {
                 clusters: Vec::new(),
-                links: Vec::new(),
+                links: Default::default(),
             },
             args.identity.unwrap_or(0.30),
             alignment_settings(&args, None),
@@ -276,15 +285,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let analysis = &session.analysis;
     let group_definitions = &session.group_definitions;
 
-    let summary = outputs::link_summary(
-        analysis,
-        usize::from(args.decimals),
-        args.delimiter.as_deref(),
-        !args.hide_alignment_headers,
-        !args.hide_link_headers,
-    );
     if let Some(output) = &mut outputs.summary {
-        output.write(summary.as_bytes())?;
+        outputs::write_link_summary(
+            analysis,
+            usize::from(args.decimals),
+            args.delimiter.as_deref(),
+            !args.hide_alignment_headers,
+            !args.hide_link_headers,
+            output.writer(),
+        )?;
     }
 
     let figure = if args.plot.is_some() || args.project.is_some() {
@@ -302,16 +311,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(figure) = &figure {
         let data = &figure.plot_data;
         if let Some(output) = &mut outputs.plot {
-            let json = serde_json::to_string_pretty(data)?;
-            let contents = match outputs
+            let plot = analysis.plot_json(data)?;
+            match outputs
                 .plot_format
                 .as_ref()
                 .expect("plot filename was validated")
             {
-                PlotFormat::Json => json,
-                PlotFormat::Html => portable_html(&json),
-            };
-            output.write(contents.as_bytes())?;
+                PlotFormat::Json => serde_json::to_writer_pretty(output.writer(), &plot)?,
+                PlotFormat::Html => {
+                    let json = serde_json::to_string(&plot)?;
+                    output.write(portable_html(&json).as_bytes())?;
+                }
+            }
         }
         if outputs.project.is_some() || matches!(args.plot, Some(None)) {
             let mut project = ClinkerProject::new(session.clone(), data)?;
@@ -322,7 +333,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 );
             }
             if let Some(output) = &mut outputs.project {
-                output.write(&project.to_json()?)?;
+                project.write_archive(output.writer())?;
             }
             if matches!(args.plot, Some(None)) {
                 local_project = Some((project, &figure.similarity_matrix));
@@ -348,7 +359,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 "pairs_skipped_before_alignment": stats
                     .counts
                     .possible_pairs
-                    .saturating_sub(stats.aligned_pairs),
+                    .saturating_sub(stats.aligned_pairs as u64),
                 "alignments_performed": stats.aligned_pairs,
             })
         });
@@ -363,10 +374,22 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 "Alignment disabled; parsed {} clusters",
                 analysis.clusters.len()
             );
-        } else if summary.is_empty() {
-            println!("No retained links at identity cutoff {identity_cutoff:.2}");
         } else {
-            println!("{summary}");
+            let stdout = std::io::stdout();
+            let mut writer = std::io::BufWriter::new(stdout.lock());
+            if !outputs::write_link_summary(
+                analysis,
+                usize::from(args.decimals),
+                args.delimiter.as_deref(),
+                !args.hide_alignment_headers,
+                !args.hide_link_headers,
+                &mut writer,
+            )? {
+                writeln!(
+                    writer,
+                    "No retained links at identity cutoff {identity_cutoff:.2}"
+                )?;
+            }
         }
     }
 

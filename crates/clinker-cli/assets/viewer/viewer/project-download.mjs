@@ -1,0 +1,77 @@
+export async function downloadProjectStream(stream) {
+  if (!navigator.serviceWorker || !globalThis.isSecureContext) return false;
+  const workerUrl = new URL('../project-download-worker.js?v=084fe5d86a485607', import.meta.url);
+  await navigator.serviceWorker.register(workerUrl, { scope: '../' });
+  await navigator.serviceWorker.ready;
+  if (!navigator.serviceWorker.controller || navigator.serviceWorker.controller.scriptURL !== workerUrl.href) {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { navigator.serviceWorker.removeEventListener('controllerchange', changed); reject(new Error('Project download worker did not start')); }, 10000);
+      function changed() {
+        if (navigator.serviceWorker.controller?.scriptURL !== workerUrl.href) return;
+        clearTimeout(timer);
+        navigator.serviceWorker.removeEventListener('controllerchange', changed);
+        resolve();
+      }
+      navigator.serviceWorker.addEventListener('controllerchange', changed);
+      changed();
+    });
+  }
+  const worker = navigator.serviceWorker.controller;
+  const identity = new MessageChannel();
+  const clientId = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Project download worker did not respond')), 10000);
+    identity.port1.onmessage = ({ data }) => { clearTimeout(timer); identity.port1.close(); resolve(data.clientId); };
+    worker.postMessage({ type: 'identify-client' }, [identity.port2]);
+  });
+  if (!clientId) throw new Error('Could not identify the project page for download');
+  const id = crypto.randomUUID();
+  const reader = stream.getReader();
+  let finish, fail;
+  const completed = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
+  const timer = setTimeout(() => fail(new Error('Project download did not start')), 30000);
+  const start = event => {
+    if (event.data?.type !== 'start-project-download' || event.data.id !== id || !event.ports[0]) return;
+    clearTimeout(timer);
+    navigator.serviceWorker.removeEventListener('message', start);
+    const port = event.ports[0];
+    port.onmessage = async ({ data }) => {
+      if (data.type === 'pull') {
+        try {
+          const { value, done } = await reader.read();
+          if (done) { port.postMessage({ type: 'end' }); port.close(); finish(); }
+          else {
+            const chunk = value.slice();
+            port.postMessage({ type: 'chunk', chunk }, [chunk.buffer]);
+          }
+        } catch (error) {
+          port.postMessage({ type: 'error', message: error.message || String(error) });
+          port.close();
+          fail(error);
+        }
+      } else if (data.type === 'cancel') {
+        await reader.cancel();
+        port.close();
+        finish();
+      }
+    };
+  };
+  navigator.serviceWorker.addEventListener('message', start);
+  const frame = document.createElement('iframe');
+  frame.hidden = true;
+  const url = new URL(`../__clinker_project_download__/${id}`, import.meta.url);
+  url.searchParams.set('client', clientId);
+  frame.src = url.href;
+  frame.addEventListener('load', () => {
+    try {
+      if (frame.contentWindow.location.pathname === url.pathname) fail(new Error('The browser did not route the project download through the service worker'));
+    } catch { /* Download response is not accessible as a document. */ }
+  });
+  document.body.append(frame);
+  try { await completed; } finally {
+    clearTimeout(timer);
+    navigator.serviceWorker.removeEventListener('message', start);
+    reader.cancel().catch(() => {});
+    frame.remove();
+  }
+  return true;
+}

@@ -1,12 +1,21 @@
 import { validateTree } from '../../src/viewer/tree.mjs';
 import test from 'node:test';
+import { FactorisedMatches } from 'clustermap.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { initSync, BrowserFileParser, AlignmentWorker, post_process, open_session } from '../../dist/pkg/clinker_wasm.js';
+import { initSync, BrowserFileParser, AlignmentWorker, post_process as post_process_columns, open_session } from '../../dist/pkg/clinker_wasm.js';
 
 initSync({ module: readFileSync(new URL('../../dist/pkg/clinker_wasm_bg.wasm', import.meta.url)) });
 const fixture = name => readFileSync(new URL(`../../../crates/clinker-core/tests/fixtures/${name}`, import.meta.url));
 const settings = { enabled: false, kmerSize: 5, minSharedKmers: 8, identityCutoff: 0.3, genbank: { ranges: [], asSeparateClusters: false, setOrigin: true } };
+function post_process(layout, proteins, links, ...rest) {
+  if (Array.isArray(links)) {
+    const index = ref => proteins.findIndex(p => p.cluster === ref.cluster && p.locus === ref.locus && p.gene === ref.gene);
+    links = { query: links.map(link => index(link.query)), target: links.map(link => index(link.target)),
+      identity: links.map(link => link.identity), similarity: links.map(link => link.similarity) };
+  }
+  return post_process_columns(layout, proteins, links, undefined, ...rest);
+}
 const genbank = (name, translation, record = 'TEST') => ({ name, bytes: new TextEncoder().encode(`LOCUS       ${record.padEnd(26)}42 bp    DNA     linear   UNA 01-JAN-2000\nFEATURES             Location/Qualifiers\n     CDS             1..42\n                     /locus_tag="gene"\n                     /translation="${translation}"\nORIGIN\n        1 atgatgatgatgatgatgatgatgatgatgatgatgatgatg\n//\n`) });
 function parse(files, options = settings) {
   const parser = new BrowserFileParser(options);
@@ -14,6 +23,21 @@ function parse(files, options = settings) {
     for (const file of files) parser.parse_file(file);
     return parser.finish(() => {});
   } finally { parser.free(); }
+}
+
+function jsonSession(session) {
+  return JSON.parse(JSON.stringify(session, (_key, value) => ArrayBuffer.isView(value) ? Array.from(value) : value));
+}
+
+function expandedLinks(session) {
+  const genes = [];
+  session.analysis.clusters.forEach((c, ci) => c.loci.forEach((l, li) => l.genes.forEach((_, gi) => genes.push(`gene-${ci}-${li}-${gi}`))));
+  const base = new FactorisedMatches({ genes, ...session.analysis.links });
+  const links = [];
+  for (let i = 0; i < session.analysis.clusters.length; i++) for (let j = i + 1; j < session.analysis.clusters.length; j++) {
+    for (const link of base.linksForClusters(i, j)) links.push([link.query.uid, link.target.uid, link.identity, link.similarity]);
+  }
+  return links.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
 }
 
 test('incremental WASM parsing and post-processing preserve mixed-format input order', () => {
@@ -25,7 +49,7 @@ test('incremental WASM parsing and post-processing preserve mixed-format input o
   ]);
   assert.deepEqual(parsed.layout.clusters.map(c => c.source_file), ['features.gff3', 'last.gbk', 'offset.gff3']);
   const invalid = [{ query: { cluster: 0, locus: 99, gene: 0 }, target: { cluster: 1, locus: 0, gene: 0 }, identity: 1, similarity: 1 }];
-  assert.throws(() => post_process(parsed.layout, parsed.proteins, invalid, [], settings, true, () => {}), /invalid query reference/);
+  assert.throws(() => post_process(parsed.layout, parsed.proteins, invalid, [], settings, true, () => {}), /invalid browser links|invalid query protein index/);
   const result = post_process(parsed.layout, parsed.proteins, [], [], settings, true, () => {});
   assert.deepEqual(result.plotData.clusters.map(c => c.source_file), ['features.gff3', 'last.gbk', 'offset.gff3']);
   assert.equal('translation' in parsed.layout.clusters[0].loci[0].genes[0], false);
@@ -34,12 +58,11 @@ test('incremental WASM parsing and post-processing preserve mixed-format input o
   assert.deepEqual(result.analysisSession.alignment, { mode: 'aligned', prefilter: undefined });
   const skipped = post_process(parsed.layout, parsed.proteins, [], [], { ...settings, noAlign: true }, true, () => {});
   assert.equal(skipped.analysisSession.alignment.mode, 'skipped');
-  const legacy = JSON.parse(JSON.stringify(result.analysisSession));
+  const legacy = jsonSession(result.analysisSession);
   delete legacy.alignment;
-  assert.equal(open_session(legacy).analysisSession.alignment, undefined);
-  const reopened = open_session(JSON.parse(JSON.stringify(result.analysisSession)));
+  assert.deepEqual(open_session(legacy).similarityMatrix, result.similarityMatrix);
+  const reopened = open_session(jsonSession(result.analysisSession));
   assert.deepEqual(reopened.similarityMatrix, result.similarityMatrix);
-  assert.deepEqual(reopened.analysisSession, result.analysisSession);
 });
 
 test('prefilter and alignment agree on case and unsupported amino acids', () => {
@@ -50,20 +73,50 @@ test('prefilter and alignment agree on case and unsupported amino acids', () => 
     const parsed = parse(files, filteredSettings);
     const result = post_process(parsed.layout, parsed.proteins, [], [], filteredSettings, true, () => {});
     assert.deepEqual(result.analysisSession.alignment, { mode: 'aligned', prefilter: { kmerSize, minSharedKmers: filteredSettings.minSharedKmers } });
-    assert.deepEqual(parsed.candidatePairs, [{ queryIndex: 0, targetIndex: 1 }]);
+    assert.deepEqual(parsed.candidatePairs, { query: Uint32Array.of(0), target: Uint32Array.of(0) });
+    assert.deepEqual(parsed.members, { offsets: Uint32Array.of(0, 2), genes: Uint32Array.of(0, 1) });
+    const worker = new AlignmentWorker();
+    try {
+      const matches = worker.analyse_batch(parsed.uniqueProteins, parsed.alignmentBatches[0], [{ queryIndex: 0, targetIndex: 0 }], 0.3, () => {});
+      const expanded = post_process_columns(parsed.layout, parsed.proteins, matches.links, parsed.members, [], filteredSettings, true, () => {});
+      assert.deepEqual(expandedLinks(expanded.analysisSession), [['gene-0-0-0', 'gene-1-0-0', 1, 1]]);
+    } finally { worker.free(); }
   }
   const parsed = parse(files);
   const worker = new AlignmentWorker();
   try {
-    const matches = worker.analyse_batch(parsed.proteins, parsed.alignmentBatches[0], [], 0.3, () => {});
-    assert.equal(matches.links.length, 1);
-    assert.deepEqual(matches.links, [{ query: { cluster: 0, locus: 0, gene: 0 }, target: { cluster: 1, locus: 0, gene: 0 }, identity: 1, similarity: 1 }]);
+    const matches = worker.analyse_batch(parsed.uniqueProteins, parsed.alignmentBatches[0], [], 0.3, () => {});
+    assert.equal(matches.links.query.length, 1);
+    assert.deepEqual(matches.links, { query: [0], target: [0], identity: [1], similarity: [1] });
     const groups = [{ label: 'Shared function', genes: ['gene'], colour: '#123456' }];
-    const result = post_process(parsed.layout, parsed.proteins, matches.links, groups, settings, true, () => {});
-    assert.deepEqual(result.analysisSession.analysis.links, matches.links);
+    const result = post_process_columns(parsed.layout, parsed.proteins, matches.links, parsed.members, groups, settings, true, () => {});
+    assert.equal(Object.hasOwn(result.plotData, "links"), false);
+    assert.deepEqual(expandedLinks(result.analysisSession), [['gene-0-0-0', 'gene-1-0-0', 1, 1]]);
     assert.deepEqual(result.analysisSession.groupDefinitions, groups);
     assert.ok(result.plotData.groups.some(group => group.label === 'Shared function' && group.colour === '#123456'));
-    assert.deepEqual(open_session(JSON.parse(JSON.stringify(result.analysisSession))).analysisSession, result.analysisSession);
+    assert.deepEqual(open_session(jsonSession(result.analysisSession)).similarityMatrix, result.similarityMatrix);
+  } finally { worker.free(); }
+});
+
+test('deduplicated browser alignments expand to the same directed gene links', () => {
+  const files = ['MNTNAIQPIAWN', 'MGARFTQWIAY', 'MNTNAIQPIAWN', 'MGARFTQWIAY']
+    .map((seq, i) => genbank(`${i}.gbk`, seq));
+  const filtered = { ...settings, enabled: true, kmerSize: 2, minSharedKmers: 1, identityCutoff: 0.2 };
+  const parsed = parse(files, filtered);
+  const worker = new AlignmentWorker();
+  try {
+    const pairs = Array.from(parsed.candidatePairs.query, (queryIndex, i) => ({ queryIndex, targetIndex: parsed.candidatePairs.target[i] }));
+    const dedup = worker.analyse_batch(parsed.uniqueProteins, parsed.alignmentBatches[0], pairs, 0.2, () => {});
+    const result = post_process_columns(parsed.layout, parsed.proteins, dedup.links, parsed.members, [], filtered, true, () => {});
+    const baseline = parse(files, { ...filtered, enabled: false });
+    const links = { query: [], target: [], identity: [], similarity: [] };
+    for (const batch of baseline.alignmentBatches) {
+      const matches = worker.analyse_batch(baseline.uniqueProteins, batch, [], 0.2, () => {}).links;
+      for (const key of Object.keys(links)) links[key].push(...matches[key]);
+    }
+    const expected = post_process_columns(baseline.layout, baseline.proteins, links, baseline.members, [], { ...filtered, enabled: false }, true, () => {});
+    assert.deepEqual(expandedLinks(result.analysisSession), expandedLinks(expected.analysisSession));
+    assert.ok(pairs.length < baseline.alignmentCounts.plannedPairs);
   } finally { worker.free(); }
 });
 
@@ -118,11 +171,11 @@ test('alignment workers reuse buffers for successive Cartesian and selected batc
       const pairs = worker.analyse_batch([protein, target], { kind: 'selected', pairs: { start: 0, end: 1 } }, [{ queryIndex: 0, targetIndex: 1 }], 0.3, () => {});
       assert.deepEqual(pairs, tile);
       assert.equal(tile.alignmentCount, 1);
-      assert.equal(tile.links.length, 1);
-      assert.equal(tile.links[0].identity, 1);
+      assert.equal(tile.links.query.length, 1);
+      assert.equal(tile.links.identity[0], 1);
     }
     const parsed = parse([genbank('a.gbk', 'MSTAVKLMDEFGH'), genbank('b.gbk', 'MSTAVKLMDEFGH')]);
-    assert.deepEqual(parsed.alignmentBatches, [{ kind: 'cartesian', query: { start: 0, end: 1 }, target: { start: 1, end: 2 } }]);
+    assert.deepEqual(parsed.alignmentBatches, [{ kind: 'cartesian', query: { start: 0, end: 1 }, target: { start: 0, end: 1 } }]);
     assert.deepEqual(parsed.alignmentCounts, { possiblePairs: 1, plannedPairs: 1, batchCount: 1 });
     assert.throws(() => worker.analyse_batch(parsed.proteins, { kind: 'selected', pairs: { start: 0, end: 1 } }, [], 0.3, () => {}), /out of bounds/);
     const filtered = parse([genbank('a.gbk', 'MSTAVKLMDEFGH'), genbank('b.gbk', 'MSTAVKLMDEFGH')], { ...settings, enabled: true });
@@ -131,4 +184,33 @@ test('alignment workers reuse buffers for successive Cartesian and selected batc
     const rejected = parse([genbank('a.gbk', 'MSTAVKLMDEFGH'), genbank('b.gbk', 'QQQQQQQQQQQQQ')], { ...settings, enabled: true });
     assert.deepEqual(rejected.alignmentCounts, { possiblePairs: 1, plannedPairs: 0, batchCount: 0 });
   } finally { worker.free(); }
+});
+
+test('saved analysis accepts typed compact columns', () => {
+  const parsed = parse([genbank('one.gbk', 'MSTAVKDLGYRQAA'), genbank('two.gbk', 'MSTAVKDLGYRQAA')]);
+  const ref = cluster => ({ cluster, locus: 0, gene: 0 });
+  const result = post_process(parsed.layout, parsed.proteins,
+    [{ query: ref(0), target: ref(1), identity: 0.75, similarity: 0.8 }], [], settings, true, () => {});
+  const session = result.analysisSession, links = session.analysis.links;
+  assert.deepEqual(open_session(session).similarityMatrix, result.similarityMatrix);
+});
+
+test('post-processing validates transferable link columns', () => {
+  const parsed = parse([genbank('one.gbk', 'MSTAVKDLGYRQAA'), genbank('two.gbk', 'MSTAVKDLGYRQAA')]);
+  const columns = { query: Uint32Array.of(0), target: Uint32Array.of(1),
+    identity: Float32Array.of(0.75), similarity: Float32Array.of(0.8) };
+  const result = post_process_columns(parsed.layout, parsed.proteins, columns, undefined, [], settings, true, () => {});
+  assert.deepEqual(result.analysisSession.analysis.links.querySet, Uint32Array.of(0));
+  assert.deepEqual(result.analysisSession.analysis.links.targetSet, Uint32Array.of(1));
+  const badMembers = { offsets: Uint32Array.of(0, 2, 1), genes: Uint32Array.of(0) };
+  assert.throws(() => post_process_columns(parsed.layout, parsed.proteins, columns, badMembers, [], settings, true, () => {}), /invalid sequence membership offsets/);
+  assert.throws(() => post_process_columns(parsed.layout, parsed.proteins, { ...columns, target: new Uint32Array() }, undefined, [], settings, true, () => {}), /different lengths/);
+  assert.throws(() => post_process_columns(parsed.layout, parsed.proteins, { ...columns, query: Uint32Array.of(9) }, undefined, [], settings, true, () => {}), /invalid sequence match index/);
+});
+
+test('post-processing rejects duplicate sequence members', () => {
+  const parsed = parse([genbank('one.gbk', 'MSTAVKDLGYRQAA'), genbank('two.gbk', 'MSTAVKDLGYRQAA')]);
+  const links = { query: Uint32Array.of(0), target: Uint32Array.of(1), identity: Float32Array.of(1), similarity: Float32Array.of(1) };
+  const members = { offsets: Uint32Array.of(0, 2, 3), genes: Uint32Array.of(0, 0, 1) };
+  assert.throws(() => post_process_columns(parsed.layout, parsed.proteins, links, members, [], settings, true, () => {}), /sorted and unique/);
 });

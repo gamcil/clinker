@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use clinker_core::{Analysis, ClusterPairSimilarity, GeneRef};
+use clinker_core::{Analysis, GeneRef, SimilarityMatrix};
 use tempfile::NamedTempFile;
 
 use crate::{Args, inputs::InputSource};
@@ -152,6 +152,10 @@ impl OutputFile {
         })
     }
 
+    pub fn writer(&mut self) -> &mut std::fs::File {
+        self.temporary.as_file_mut()
+    }
+
     pub fn write(&mut self, contents: &[u8]) -> io::Result<()> {
         self.temporary.write_all(contents).map_err(|error| {
             io::Error::new(
@@ -234,89 +238,84 @@ fn check_destination(path: &Path, overwrite: bool) -> io::Result<()> {
     Ok(())
 }
 
-pub fn link_summary(
+pub fn write_link_summary(
     analysis: &Analysis,
     decimals: usize,
     delimiter: Option<&str>,
     alignment_headers: bool,
     link_headers: bool,
-) -> String {
+    writer: &mut impl Write,
+) -> io::Result<bool> {
     let gene_label = |reference: GeneRef| {
         analysis.clusters[reference.cluster].loci[reference.locus].genes[reference.gene]
             .label
             .as_str()
     };
-    let mut sections = Vec::new();
-    for query_cluster in 0..analysis.clusters.len() {
-        for target_cluster in query_cluster + 1..analysis.clusters.len() {
-            let links = analysis
-                .links
-                .iter()
-                .filter(|link| {
-                    link.query.cluster == query_cluster && link.target.cluster == target_cluster
-                })
-                .collect::<Vec<_>>();
-            if links.is_empty() {
-                continue;
+    let label_width = analysis
+        .clusters
+        .iter()
+        .flat_map(|c| &c.loci)
+        .flat_map(|l| &l.genes)
+        .map(|gene| gene.label.len())
+        .max()
+        .unwrap_or(0);
+    let query_width = label_width.max(if link_headers { 5 } else { 0 });
+    let target_width = label_width.max(if link_headers { 6 } else { 0 });
+    let identity_width = (decimals + 2).max(if link_headers { 8 } else { 0 });
+    let similarity_width = (decimals + 2).max(if link_headers { 10 } else { 0 });
+    let mut previous = None;
+    for link in analysis.links.links_in_analysis_order(0) {
+        let pair = (link.query.cluster, link.target.cluster);
+        if previous != Some(pair) {
+            if previous.is_some() {
+                writeln!(writer)?;
             }
-            let header = format!(
-                "{} vs {}",
-                analysis.clusters[query_cluster].name, analysis.clusters[target_cluster].name
-            );
-            let mut rows = Vec::new();
+            if alignment_headers {
+                let header = format!(
+                    "{} vs {}",
+                    analysis.clusters[pair.0].name, analysis.clusters[pair.1].name
+                );
+                writeln!(writer, "{header}\n{}", "-".repeat(header.len()))?;
+            }
             if link_headers {
-                rows.push([
-                    "Query".to_owned(),
-                    "Target".to_owned(),
-                    "Identity".to_owned(),
-                    "Similarity".to_owned(),
-                ]);
+                if let Some(separator) = delimiter {
+                    writeln!(
+                        writer,
+                        "Query{separator}Target{separator}Identity{separator}Similarity"
+                    )?;
+                } else {
+                    writeln!(
+                        writer,
+                        "{:<query_width$}  {:<target_width$}  {:<identity_width$}  {:<similarity_width$}",
+                        "Query", "Target", "Identity", "Similarity"
+                    )?;
+                }
             }
-            rows.extend(links.into_iter().map(|link| {
-                [
-                    gene_label(link.query).to_owned(),
-                    gene_label(link.target).to_owned(),
-                    format!("{:.decimals$}", link.identity),
-                    format!("{:.decimals$}", link.similarity),
-                ]
-            }));
-            let table = if let Some(delimiter) = delimiter {
-                rows.into_iter()
-                    .map(|row| row.join(delimiter))
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            } else {
-                let widths = std::array::from_fn::<_, 4, _>(|column| {
-                    rows.iter().map(|row| row[column].len()).max().unwrap_or(0)
-                });
-                rows.into_iter()
-                    .map(|row| {
-                        row.into_iter()
-                            .enumerate()
-                            .map(|(column, value)| {
-                                format!("{value:<width$}", width = widths[column])
-                            })
-                            .collect::<Vec<_>>()
-                            .join("  ")
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            };
-
-            sections.push(if alignment_headers {
-                format!("{header}\n{}\n{table}", "-".repeat(header.len()))
-            } else {
-                table
-            });
+            previous = Some(pair);
+        }
+        let q = gene_label(link.query);
+        let t = gene_label(link.target);
+        if let Some(separator) = delimiter {
+            writeln!(
+                writer,
+                "{q}{separator}{t}{separator}{:.decimals$}{separator}{:.decimals$}",
+                link.identity, link.similarity
+            )?;
+        } else {
+            writeln!(
+                writer,
+                "{q:<query_width$}  {t:<target_width$}  {:<identity_width$}  {:<similarity_width$}",
+                format!("{:.decimals$}", link.identity),
+                format!("{:.decimals$}", link.similarity)
+            )?;
         }
     }
-
-    sections.join("\n\n")
+    Ok(previous.is_some())
 }
 
 pub fn distance_matrix(
     analysis: &Analysis,
-    similarities: &[Vec<ClusterPairSimilarity>],
+    similarities: &SimilarityMatrix,
 ) -> Result<Vec<u8>, csv::Error> {
     let mut writer = csv::Writer::from_writer(Vec::new());
     writer.write_record(
@@ -327,13 +326,13 @@ pub fn distance_matrix(
                 .map(|cluster| cluster.name.as_str()),
         ),
     )?;
-    for (query, (cluster, row)) in analysis.clusters.iter().zip(similarities).enumerate() {
+    for (query, cluster) in analysis.clusters.iter().enumerate() {
         writer.write_record(std::iter::once(cluster.name.clone()).chain(
-            row.iter().enumerate().map(|(target, pair)| {
+            (0..analysis.clusters.len()).map(|target| {
                 let distance = if query == target {
                     0.0
                 } else {
-                    1.0 - pair.similarity
+                    1.0 - similarities.get(query, target).similarity
                 };
                 distance.to_string()
             }),

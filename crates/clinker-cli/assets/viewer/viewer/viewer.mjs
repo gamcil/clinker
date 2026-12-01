@@ -1,5 +1,6 @@
-import { mountPlotSelectionToolbar } from '../vendor/clustermap/editor.mjs?v=f59ad68748ccfe73';
-import { createProject, validateProject } from './project.mjs?v=f59ad68748ccfe73';
+import { mountPlotSelectionToolbar } from '../vendor/clustermap/editor.mjs?v=084fe5d86a485607';
+import { createCompactProjectStream, validateProject } from './project.mjs?v=084fe5d86a485607';
+import { compactAnalysisLinks } from './compact-links.mjs?v=084fe5d86a485607';
 
 const DEFAULT_CONFIG = {
   cluster: { spacing: 10 },
@@ -18,6 +19,7 @@ export function createViewer({ plot, stage, editor, appearance = 'auto' }) {
   let chart = makeChart();
   let analysis = null;
   let extensions = {};
+  let compactBase = null;
   let disposeToolbar = null;
   let chartHost = null;
   editor.chart = chart;
@@ -51,7 +53,14 @@ export function createViewer({ plot, stage, editor, appearance = 'auto' }) {
     }
   }
 
-  function mount(data, { config = chart.config(), state = null, analysis: session = null, keepMinimap = false } = {}) {
+  function mount(data, { config = chart.config(), state = null, analysis: session = null, keepMinimap = false, base = null, compactFigure = null } = {}) {
+    for (const cluster of data.clusters) {
+      for (const locus of cluster.loci) {
+        for (const gene of locus.genes) {
+          if (gene.names instanceof Map) gene.names = Object.fromEntries(gene.names);
+        }
+      }
+    }
     const next = makeChart(config);
     const nextHost = plot.ownerDocument.createElement('div');
     nextHost.className = 'plot-chart';
@@ -59,7 +68,8 @@ export function createViewer({ plot, stage, editor, appearance = 'auto' }) {
     let nextToolbar = null;
     try {
       globalThis.d3.select(nextHost).datum(data).call(next);
-      if (state) next.state(state);
+      if (compactFigure) next.loadCompactProject(compactFigure, { base });
+      else if (state) next.state(state);
       configureMinimap(next, keepMinimap);
       nextToolbar = mountPlotSelectionToolbar(next, stage);
       editor.chart = next;
@@ -76,7 +86,8 @@ export function createViewer({ plot, stage, editor, appearance = 'auto' }) {
     chart = next;
     chartHost = nextHost;
     disposeToolbar = nextToolbar;
-    analysis = session;
+    analysis = session && base ? { ...session, analysis: { ...session.analysis, links: undefined } } : session;
+    compactBase = base;
     extensions = {};
     return chart;
   }
@@ -88,10 +99,16 @@ export function createViewer({ plot, stage, editor, appearance = 'auto' }) {
     mount,
     loadProject(saved) {
       saved = validateProject(saved);
-      mount(saved.data, { config: saved.config, state: saved.state, analysis: saved.analysis, keepMinimap: true });
-      extensions = saved;
+      const base = compactAnalysisLinks(saved.analysis, globalThis.ClusterMap.FactorisedMatches);
+      if (!base) throw new Error('Invalid compact analysis links');
+      if (saved[Symbol.for('clinker.project.archiveBase')]) {
+        if (saved.figure.linkEdits.base !== base.fingerprint) throw new Error('Project link table does not match its figure');
+      }
+      mount({ ...saved.figure.data, links: base }, { config: saved.figure.config,
+        analysis: saved.analysis, keepMinimap: true, base, compactFigure: saved.figure });
+      const { analysis: _analysis, figure: _figure, ...remaining } = saved;
+      extensions = remaining;
     },
-    setAnalysis(session) { analysis = session; },
     setAppearance(preference) {
       appearance = preference;
       chart.uiAppearance(preference);
@@ -100,7 +117,12 @@ export function createViewer({ plot, stage, editor, appearance = 'auto' }) {
     openEditor() { editor.open(); },
     closeEditor() { editor.close(); },
     openTreeAppearance() { return editor.openAppearance({ section: 'tree', focus: true }); },
-    project(trees = {}) { return createProject(chart.project(), analysis, { ...extensions, ...trees }); },
+    projectStream(trees = {}) {
+      return createCompactProjectStream(chart.exportCompactProjectBlob({ base: compactBase }), analysis, { ...extensions, ...trees }, compactBase);
+    },
+    projectBlob(trees = {}) {
+      return new Response(this.projectStream(trees)).blob();
+    },
     exportSvg() { return chart.exportSvg(); },
     destroy() {
       disposeToolbar?.();

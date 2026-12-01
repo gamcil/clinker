@@ -6,11 +6,11 @@
 use std::collections::BTreeMap;
 
 use clinker_core::{
-    AlignmentCounts, AlignmentSettings, Analysis, AnalysisOptions, AnalysisSession, Cluster,
-    ClusterPairSimilarity, ClusteringDendrogram, FigureStage, Gene, GeneGroupDefinition, GeneRef,
-    InputFile, KmerPrefilter, Link, Locus, ParseOptions, PlotData, PreparedAlignment, ProteinBatch,
-    ProteinBatchAligner, ProteinBatchResult, ProteinPair, RowOrder, SequenceRange,
-    parse_input_files_with_options,
+    Alignment, AlignmentCounts, AlignmentSettings, Analysis, AnalysisOptions, AnalysisSession,
+    Cluster, ClusteringDendrogram, FigureStage, Gene, GeneGroupDefinition, GeneRef, InputFile,
+    KmerPrefilter, Locus, ParseOptions, PlotData, ProteinBatch, ProteinBatchAligner,
+    ProteinBatchResult, ProteinPair, RowOrder, SequenceMatches, SequenceMemberships, SequenceRange,
+    SimilarityMatrix, parse_input_files_with_options,
 };
 use js_sys::Function;
 use serde::{Deserialize, Serialize};
@@ -37,9 +37,28 @@ struct BrowserProtein {
 struct ParsedBrowserFiles {
     layout: BrowserLayout,
     proteins: Vec<BrowserProtein>,
-    candidate_pairs: Option<Vec<ProteinPair>>,
     alignment_batches: Vec<ProteinBatch>,
     alignment_counts: AlignmentCounts,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unique_proteins: Option<Vec<BrowserProtein>>,
+    #[serde(skip)]
+    members: Option<BrowserMemberships>,
+    #[serde(skip)]
+    compact_candidates: Option<Vec<ProteinPair>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct BrowserMemberships {
+    offsets: Vec<u32>,
+    genes: Vec<u32>,
+}
+
+impl BrowserMemberships {
+    fn group(&self, index: usize) -> Option<&[u32]> {
+        let start = *self.offsets.get(index)? as usize;
+        let end = *self.offsets.get(index.checked_add(1)?)? as usize;
+        self.genes.get(start..end)
+    }
 }
 
 /// Analysis and parsing settings supplied by the browser host.
@@ -191,15 +210,47 @@ impl BrowserFileParser {
         });
         let clusters = std::mem::take(&mut self.clusters);
         let mut last_report = 0;
-        let parsed = prepare_browser_files_with_filter_progress(
+        let mut parsed = prepare_browser_files_with_filter_progress(
             clusters,
             &self.prefilter,
             |completed, total| {
                 report_progress_event_if_due(progress, "filter", completed, total, &mut last_report)
             },
         )?;
-        serde_wasm_bindgen::to_value(&parsed)
-            .map_err(|error| JsValue::from_str(&format!("could not encode parsed files: {error}")))
+        let value = serde_wasm_bindgen::to_value(&parsed).map_err(|error| {
+            JsValue::from_str(&format!("could not encode parsed files: {error}"))
+        })?;
+        if let Some(members) = parsed.members.take() {
+            let columns = js_sys::Object::new();
+            js_sys::Reflect::set(
+                &columns,
+                &"offsets".into(),
+                &js_sys::Uint32Array::from(members.offsets.as_slice()),
+            )?;
+            js_sys::Reflect::set(
+                &columns,
+                &"genes".into(),
+                &js_sys::Uint32Array::from(members.genes.as_slice()),
+            )?;
+            js_sys::Reflect::set(&value, &"members".into(), &columns)?;
+        }
+        if let Some(pairs) = parsed.compact_candidates.take() {
+            let query: Vec<u32> = pairs.iter().map(|pair| pair.query_index as u32).collect();
+            let target: Vec<u32> = pairs.iter().map(|pair| pair.target_index as u32).collect();
+            let columns = js_sys::Object::new();
+            js_sys::Reflect::set(
+                &columns,
+                &"query".into(),
+                &js_sys::Uint32Array::from(query.as_slice()),
+            )?;
+            js_sys::Reflect::set(
+                &columns,
+                &"target".into(),
+                &js_sys::Uint32Array::from(target.as_slice()),
+            )?;
+            js_sys::Reflect::set(&value, &"candidatePairs".into(), &columns)?;
+        }
+        Ok(value)
     }
 }
 
@@ -247,9 +298,17 @@ struct BrowserLayoutGene {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct BrowserTileResult {
-    links: Vec<Link>,
+    links: BrowserLinks,
     alignment_count: usize,
     pair_count: usize,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+struct BrowserLinks {
+    query: Vec<u32>,
+    target: Vec<u32>,
+    identity: Vec<f32>,
+    similarity: Vec<f32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -267,15 +326,18 @@ struct BrowserPostProcess {
     cluster_names: Vec<String>,
     cluster_order: Vec<usize>,
     clustering_dendrogram: Option<ClusteringDendrogram>,
-    similarity_matrix: Vec<Vec<ClusterPairSimilarity>>,
+    #[serde(skip)]
+    similarity_matrix: SimilarityMatrix,
+    #[serde(skip)]
     analysis_session: AnalysisSession,
+    retained_link_count: f64,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct BrowserSavedAnalysis {
-    similarity_matrix: Vec<Vec<ClusterPairSimilarity>>,
-    analysis_session: AnalysisSession,
+    #[serde(skip)]
+    similarity_matrix: SimilarityMatrix,
 }
 
 impl From<&BrowserProtein> for GeneRef {
@@ -335,25 +397,24 @@ impl AlignmentWorker {
                 |processed| report_progress(progress, processed),
             )
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
-        encode_batch(result, &proteins, batch.pair_count())
+        encode_batch(result, batch.pair_count())
     }
 }
 
-fn encode_batch(
-    result: ProteinBatchResult,
-    proteins: &[BrowserProtein],
-    pair_count: usize,
-) -> Result<JsValue, JsValue> {
-    let links = result
-        .matches
-        .into_iter()
-        .map(|matched| Link {
-            query: (&proteins[matched.query_index]).into(),
-            target: (&proteins[matched.target_index]).into(),
-            identity: matched.identity,
-            similarity: matched.similarity,
-        })
-        .collect();
+fn encode_batch(result: ProteinBatchResult, pair_count: usize) -> Result<JsValue, JsValue> {
+    let mut links = BrowserLinks::default();
+    for matched in result.matches {
+        links.query.push(
+            u32::try_from(matched.query_index)
+                .map_err(|_| JsValue::from_str("too many batch proteins"))?,
+        );
+        links.target.push(
+            u32::try_from(matched.target_index)
+                .map_err(|_| JsValue::from_str("too many batch proteins"))?,
+        );
+        links.identity.push(matched.identity);
+        links.similarity.push(matched.similarity);
+    }
     serde_wasm_bindgen::to_value(&BrowserTileResult {
         links,
         alignment_count: result.aligned_pairs,
@@ -398,6 +459,7 @@ pub fn post_process(
     layout: JsValue,
     proteins: JsValue,
     links: JsValue,
+    members: JsValue,
     group_definitions: JsValue,
     settings: JsValue,
     use_file_order: bool,
@@ -410,14 +472,75 @@ pub fn post_process(
         .map_err(|error| JsValue::from_str(&format!("invalid layout data: {error}")))?;
     let proteins = serde_wasm_bindgen::from_value::<Vec<BrowserProtein>>(proteins)
         .map_err(|error| JsValue::from_str(&format!("invalid browser proteins: {error}")))?;
-    let links = serde_wasm_bindgen::from_value::<Vec<Link>>(links)
+    let columns = serde_wasm_bindgen::from_value::<BrowserLinks>(links)
         .map_err(|error| JsValue::from_str(&format!("invalid browser links: {error}")))?;
+    let count = columns.query.len();
+    if columns.target.len() != count
+        || columns.identity.len() != count
+        || columns.similarity.len() != count
+    {
+        return Err(JsValue::from_str(
+            "browser link columns have different lengths",
+        ));
+    }
+    let groups = if members.is_null() || members.is_undefined() {
+        None
+    } else {
+        Some(
+            serde_wasm_bindgen::from_value::<BrowserMemberships>(members).map_err(|error| {
+                JsValue::from_str(&format!("invalid sequence memberships: {error}"))
+            })?,
+        )
+    };
+    let sequence_members = if let Some(groups) = groups {
+        if groups.offsets.first() != Some(&0)
+            || groups.offsets.last().copied().map(|n| n as usize) != Some(groups.genes.len())
+            || groups.offsets.windows(2).any(|pair| pair[0] > pair[1])
+        {
+            return Err(JsValue::from_str("invalid sequence membership offsets"));
+        }
+        let mut members = Vec::with_capacity(groups.genes.len());
+        for index in 0..groups.offsets.len() - 1 {
+            let mut group = groups
+                .group(index)
+                .unwrap()
+                .iter()
+                .map(|&member| {
+                    proteins
+                        .get(member as usize)
+                        .map(GeneRef::from)
+                        .ok_or_else(|| JsValue::from_str("invalid sequence member protein index"))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            group.sort_unstable();
+            members.extend(group);
+        }
+        SequenceMemberships::from_columns(
+            groups
+                .offsets
+                .into_iter()
+                .map(|offset| offset as usize)
+                .collect(),
+            members,
+        )
+        .map_err(JsValue::from_str)?
+    } else {
+        SequenceMemberships::from_groups(proteins.iter().map(|p| vec![GeneRef::from(p)]).collect())
+    };
+    let matches = SequenceMatches {
+        members: sequence_members,
+        query: columns.query,
+        target: columns.target,
+        identity: columns.identity,
+        similarity: columns.similarity,
+    };
+    matches.validate().map_err(JsValue::from_str)?;
     let group_definitions =
         serde_wasm_bindgen::from_value::<Vec<GeneGroupDefinition>>(group_definitions)
             .map_err(|error| JsValue::from_str(&format!("invalid gene groups: {error}")))?;
     let analysis = Analysis {
         clusters: clusters_from_layout(layout, proteins)?,
-        links,
+        links: matches,
     };
     post_process_analysis(
         analysis,
@@ -441,10 +564,8 @@ pub fn open_session(session: JsValue) -> Result<JsValue, JsValue> {
             .analysis
             .cluster_similarity_matrix()
             .map_err(|error| JsValue::from_str(&error.to_string()))?,
-        analysis_session: session,
     };
-    serde_wasm_bindgen::to_value(&result)
-        .map_err(|error| JsValue::from_str(&format!("could not encode saved analysis: {error}")))
+    encode_with_similarity(&result, &result.similarity_matrix)
 }
 
 fn post_process_analysis(
@@ -470,26 +591,27 @@ fn post_process_analysis(
     };
     let mut last_stage = None;
     let mut last_report = 0;
+    let mut report = |update: clinker_core::FigureProgress| {
+        if last_stage != Some(update.stage) {
+            last_report = 0;
+            last_stage = Some(update.stage);
+        }
+        let stage = match update.stage {
+            FigureStage::Similarity => "similarity",
+            FigureStage::Ordering => "ordering",
+            FigureStage::Groups => "groups",
+            FigureStage::Layout => "layout",
+        };
+        report_progress_event_if_due(
+            progress,
+            stage,
+            update.completed,
+            update.total,
+            &mut last_report,
+        );
+    };
     let figure = analysis
-        .prepare_figure(row_order, group_definitions, |update| {
-            if last_stage != Some(update.stage) {
-                last_report = 0;
-                last_stage = Some(update.stage);
-            }
-            let stage = match update.stage {
-                FigureStage::Similarity => "similarity",
-                FigureStage::Ordering => "ordering",
-                FigureStage::Groups => "groups",
-                FigureStage::Layout => "layout",
-            };
-            report_progress_event_if_due(
-                progress,
-                stage,
-                update.completed,
-                update.total,
-                &mut last_report,
-            );
-        })
+        .prepare_figure(row_order, group_definitions, &mut report)
         .map_err(|error| JsValue::from_str(&error.to_string()))?;
     let cluster_names = analysis
         .clusters
@@ -502,10 +624,93 @@ fn post_process_analysis(
         cluster_order: figure.ordering.order,
         clustering_dendrogram: figure.clustering_dendrogram,
         similarity_matrix: figure.similarity_matrix,
+        retained_link_count: analysis_session
+            .analysis
+            .links
+            .link_count(0)
+            .ok_or_else(|| JsValue::from_str("too many retained links"))?
+            as f64,
         analysis_session,
     };
-    serde_wasm_bindgen::to_value(&result)
-        .map_err(|error| JsValue::from_str(&format!("could not encode post-processing: {error}")))
+    let encoded = encode_with_similarity(&result, &result.similarity_matrix)?;
+    let session = encode_session(&result.analysis_session)?;
+    js_sys::Reflect::set(&encoded, &"analysisSession".into(), &session)?;
+    Ok(encoded)
+}
+
+fn encode_session(session: &AnalysisSession) -> Result<JsValue, JsValue> {
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Session<'a> {
+        format: &'a str,
+        version: u32,
+        identity_cutoff: f32,
+        alignment: Option<AlignmentSettings>,
+        analysis: SessionAnalysis<'a>,
+        group_definitions: &'a [GeneGroupDefinition],
+    }
+    #[derive(Serialize)]
+    struct SessionAnalysis<'a> {
+        clusters: &'a [Cluster],
+    }
+    let metadata = Session {
+        format: session.format(),
+        version: session.version(),
+        identity_cutoff: session.identity_cutoff(),
+        alignment: session.alignment(),
+        analysis: SessionAnalysis {
+            clusters: &session.analysis.clusters,
+        },
+        group_definitions: &session.group_definitions,
+    };
+    let value = serde_wasm_bindgen::to_value(&metadata)
+        .map_err(|error| JsValue::from_str(&format!("could not encode session: {error}")))?;
+    let analysis = js_sys::Reflect::get(&value, &"analysis".into())?;
+    let matches = &session.analysis.links;
+    let (gene_ranks, offsets, genes) = matches
+        .members
+        .to_columns(&session.analysis.clusters)
+        .map_err(JsValue::from_str)?;
+    let links = js_sys::Object::new();
+    for (name, column) in [
+        ("geneClusterRanks", gene_ranks.as_slice()),
+        ("setOffsets", offsets.as_slice()),
+        ("setGenes", genes.as_slice()),
+        ("querySet", matches.query.as_slice()),
+        ("targetSet", matches.target.as_slice()),
+    ] {
+        js_sys::Reflect::set(&links, &name.into(), &js_sys::Uint32Array::from(column))?;
+    }
+    for (name, column) in [
+        ("identity", matches.identity.as_slice()),
+        ("similarity", matches.similarity.as_slice()),
+    ] {
+        js_sys::Reflect::set(&links, &name.into(), &js_sys::Float32Array::from(column))?;
+    }
+    js_sys::Reflect::set(&analysis, &"links".into(), &links)?;
+    Ok(value)
+}
+
+fn encode_with_similarity<T: Serialize>(
+    result: &T,
+    matrix: &SimilarityMatrix,
+) -> Result<JsValue, JsValue> {
+    let result = serde_wasm_bindgen::to_value(result)
+        .map_err(|error| JsValue::from_str(&format!("could not encode analysis: {error}")))?;
+    let packed = js_sys::Object::new();
+    js_sys::Reflect::set(&packed, &"count".into(), &(matrix.count as f64).into())?;
+    js_sys::Reflect::set(
+        &packed,
+        &"queryCoverage".into(),
+        &js_sys::Float32Array::from(matrix.query_coverage.as_slice()),
+    )?;
+    js_sys::Reflect::set(
+        &packed,
+        &"targetCoverage".into(),
+        &js_sys::Float32Array::from(matrix.target_coverage.as_slice()),
+    )?;
+    js_sys::Reflect::set(&result, &"similarityMatrix".into(), &packed)?;
+    Ok(result)
 }
 
 fn clusters_from_layout(
@@ -591,12 +796,12 @@ where
     F: FnMut(usize, usize),
 {
     let layout = layout_from_clusters(&clusters);
-    let prepared = PreparedAlignment::new(
+    let plan = Alignment::new(
         &clusters,
         0,
         AnalysisOptions {
             identity_cutoff: prefilter.identity_cutoff,
-            prefilter: prefilter.enabled.then_some(KmerPrefilter {
+            prefilter: (prefilter.enabled && !prefilter.no_align).then_some(KmerPrefilter {
                 kmer_size: prefilter.kmer_size,
                 min_shared_kmers: prefilter.min_shared_kmers,
             }),
@@ -604,24 +809,69 @@ where
         &mut progress,
     )
     .map_err(|error| JsValue::from_str(&error.to_string()))?;
-    let proteins = prepared
-        .references
+    let mut proteins = Vec::new();
+    let mut positions = std::collections::HashMap::new();
+    for (c, cluster) in clusters.iter().enumerate() {
+        for (l, locus) in cluster.loci.iter().enumerate() {
+            for (g, gene) in locus.genes.iter().enumerate() {
+                positions.insert(
+                    GeneRef {
+                        cluster: c,
+                        locus: l,
+                        gene: g,
+                    },
+                    proteins.len() as u32,
+                );
+                proteins.push(BrowserProtein {
+                    cluster: c,
+                    locus: l,
+                    gene: g,
+                    translation: gene.translation.clone(),
+                });
+            }
+        }
+    }
+    let membership_offsets = plan
+        .members
+        .offsets()
         .iter()
-        .map(|r| BrowserProtein {
-            cluster: r.cluster,
-            locus: r.locus,
-            gene: r.gene,
-            translation: clusters[r.cluster].loci[r.locus].genes[r.gene]
-                .translation
-                .clone(),
+        .map(|&offset| {
+            u32::try_from(offset).map_err(|_| JsValue::from_str("too many sequence members"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let membership_genes = plan
+        .members
+        .genes()
+        .iter()
+        .map(|reference| positions[reference])
+        .collect();
+    let members = BrowserMemberships {
+        offsets: membership_offsets,
+        genes: membership_genes,
+    };
+    let unique_proteins = plan
+        .members
+        .iter()
+        .enumerate()
+        .map(|(index, group)| {
+            let reference = group[0];
+            BrowserProtein {
+                cluster: reference.cluster,
+                locus: reference.locus,
+                gene: reference.gene,
+                translation: String::from_utf8(plan.proteins[index].clone())
+                    .expect("normalized protein is ASCII"),
+            }
         })
         .collect();
     Ok(ParsedBrowserFiles {
         layout,
         proteins,
-        candidate_pairs: prepared.candidates,
-        alignment_batches: prepared.batches,
-        alignment_counts: prepared.counts,
+        alignment_batches: plan.batches,
+        alignment_counts: plan.counts,
+        unique_proteins: Some(unique_proteins),
+        members: Some(members),
+        compact_candidates: (prefilter.enabled && !prefilter.no_align).then_some(plan.candidates),
     })
 }
 

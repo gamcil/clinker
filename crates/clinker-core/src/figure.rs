@@ -3,8 +3,7 @@ use serde::Serialize;
 use crate::plot_data::cluster_id;
 
 use crate::{
-    Analysis, ClusterOrdering, ClusterPairSimilarity, GeneGroupDefinition, PlotData,
-    ValidationError,
+    Analysis, ClusterOrdering, GeneGroupDefinition, PlotData, SimilarityMatrix, ValidationError,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,7 +30,7 @@ pub struct FigureProgress {
 #[derive(Debug)]
 pub struct PreparedFigure {
     pub plot_data: PlotData,
-    pub similarity_matrix: Vec<Vec<ClusterPairSimilarity>>,
+    pub similarity_matrix: SimilarityMatrix,
     pub ordering: ClusterOrdering,
     pub clustering_dendrogram: Option<ClusteringDendrogram>,
 }
@@ -113,8 +112,7 @@ impl ClusteringDendrogram {
 }
 
 impl Analysis {
-    /// Score, order, group and arrange a figure without changing the analysis.
-    /// Similarity rows and hierarchy leaves refer to original cluster indices.
+    /// Score, order, group and arrange a figure without expanding matches.
     pub fn prepare_figure(
         &self,
         row_order: RowOrder,

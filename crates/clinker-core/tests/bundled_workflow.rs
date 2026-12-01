@@ -18,7 +18,7 @@ fn bundled_genbank_files_complete_the_analysis_and_plot_data_workflow() {
     let analysis = analyse(&files, AnalysisOptions::default()).unwrap();
 
     assert_eq!(analysis.clusters.len(), files.len());
-    assert!(analysis.links.iter().all(|link| {
+    assert!(analysis.links.links(0).all(|link| {
         link.query.cluster != link.target.cluster
             && link.identity >= AnalysisOptions::default().identity_cutoff
             && link.similarity >= link.identity
@@ -63,7 +63,6 @@ fn bundled_genbank_files_complete_the_analysis_and_plot_data_workflow() {
     assert!(input.ordering.heights.is_empty());
     assert_eq!(input.similarity_matrix, figure.similarity_matrix);
     assert_eq!(plot_data.clusters.len(), files.len());
-    assert_eq!(plot_data.links.len(), analysis.links.len());
     assert!(!plot_data.groups.is_empty());
 
     let json = serde_json::to_string(&plot_data).unwrap();

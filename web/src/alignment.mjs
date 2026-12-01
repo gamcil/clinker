@@ -11,49 +11,47 @@ function workerCount(taskCount, requestedWorkers) {
 }
 
 // Rust plans the batches; JavaScript only packs their proteins for transfer.
-function* alignmentTiles(proteins, candidatePairs, batches) {
+function* alignmentTiles(proteins, candidatePairs, batches, members, genes) {
   for (const batch of batches) {
     if (batch.kind === "cartesian") {
       const query = proteins.slice(batch.query.start, batch.query.end);
       const target = proteins.slice(batch.target.start, batch.target.end);
-      yield {
-        proteins: [...query, ...target], pairs: [],
-        batch: { kind: "cartesian", query: { start: 0, end: query.length }, target: { start: query.length, end: query.length + target.length } },
-      };
+      const pairs = [];
+        for (let q = batch.query.start; q < batch.query.end; q++) {
+          for (let t = batch.target.start; t < batch.target.end; t++) {
+            if (genes[members.genes[members.offsets[q]]].cluster < genes[members.genes[members.offsets[t + 1] - 1]].cluster) {
+              pairs.push({ queryIndex: q - batch.query.start, targetIndex: query.length + t - batch.target.start });
+            }
+          }
+        }
+        yield {
+          proteins: [...query, ...target], pairs,
+          indexes: Uint32Array.from([...Array.from({ length: query.length }, (_, i) => batch.query.start + i),
+            ...Array.from({ length: target.length }, (_, i) => batch.target.start + i)]),
+          batch: { kind: "selected", pairs: { start: 0, end: pairs.length } },
+          skipped: query.length * target.length - pairs.length,
+        };
     } else {
       const proteinIndexes = new Map();
       const tileProteins = [];
+      const indexes = [];
       const localIndex = index => {
         if (!proteinIndexes.has(index)) {
           proteinIndexes.set(index, tileProteins.length);
           tileProteins.push(proteins[index]);
+          indexes.push(index);
         }
         return proteinIndexes.get(index);
       };
-      const pairs = candidatePairs.slice(batch.pairs.start, batch.pairs.end).map(pair => ({
-        queryIndex: localIndex(pair.queryIndex),
-        targetIndex: localIndex(pair.targetIndex),
-      }));
-      yield { proteins: tileProteins, pairs, batch: { kind: "selected", pairs: { start: 0, end: pairs.length } } };
+      const pairs = [];
+      for (let i = batch.pairs.start; i < batch.pairs.end; i++) {
+        const query = candidatePairs.query[i];
+        const target = candidatePairs.target[i];
+        pairs.push({ queryIndex: localIndex(query), targetIndex: localIndex(target) });
+      }
+      yield { proteins: tileProteins, indexes: Uint32Array.from(indexes), pairs, batch: { kind: "selected", pairs: { start: 0, end: pairs.length } } };
     }
   }
-}
-
-function plotLink(link) {
-  return {
-    // Keep positional references too: the grouping worker needs them to build
-    // Rust-side union-find components, while clustermap.js uses only `uid`.
-    query: {
-      ...link.query,
-      uid: `gene-${link.query.cluster}-${link.query.locus}-${link.query.gene}`,
-    },
-    target: {
-      ...link.target,
-      uid: `gene-${link.target.cluster}-${link.target.locus}-${link.target.gene}`,
-    },
-    identity: link.identity,
-    similarity: link.similarity,
-  };
 }
 
 function analyseTilesInWorkerPool(
@@ -64,11 +62,12 @@ function analyseTilesInWorkerPool(
   workflow,
   requestedWorkers,
 ) {
-  const { proteins, candidatePairs, alignmentBatches: batches, alignmentCounts: counts } = prepared;
+  const { candidatePairs, alignmentBatches: batches, alignmentCounts: counts } = prepared;
+  const proteins = prepared.uniqueProteins;
   const totalTiles = counts.batchCount;
-  if (totalTiles === 0) return Promise.resolve({ links: [], alignmentCount: 0 });
-  const tiles = alignmentTiles(proteins, candidatePairs, batches);
-  const totalPairs = counts.plannedPairs;
+  if (totalTiles === 0) return Promise.resolve({ links: { query: new Uint32Array(), target: new Uint32Array(), identity: new Float32Array(), similarity: new Float32Array() }, alignmentCount: 0 });
+  const tiles = alignmentTiles(proteins, candidatePairs, batches, prepared.members, prepared.proteins);
+  const totalPairs = candidatePairs?.query?.length ?? batches.reduce((sum, b) => sum + (b.query.end - b.query.start) * (b.target.end - b.target.start), 0);
   const workers = Array.from(
     { length: workerCount(totalTiles, requestedWorkers) },
     () => workflow.worker(WORKER_URL),
@@ -76,6 +75,7 @@ function analyseTilesInWorkerPool(
   const linksByTask = new Array(totalTiles);
   const alignmentCountsByTask = new Array(totalTiles).fill(0);
   const processedPairsByTask = new Array(totalTiles).fill(0);
+  const skippedByTask = new Array(totalTiles).fill(0);
   let nextTask = 0;
   let completed = 0;
   let processedPairs = 0;
@@ -89,8 +89,14 @@ function analyseTilesInWorkerPool(
       workers.forEach(worker => workflow.releaseWorker(worker));
       if (error) reject(error);
       else {
-        const links = linksByTask.flat();
-        links.forEach((link, index) => { link.uid = `link-${index}`; });
+        const length = linksByTask.reduce((sum, batch) => sum + batch.query.length, 0);
+        const links = { query: new Uint32Array(length), target: new Uint32Array(length),
+          identity: new Float32Array(length), similarity: new Float32Array(length) };
+        let offset = 0;
+        for (const batch of linksByTask) {
+          for (const key of Object.keys(links)) links[key].set(batch[key], offset);
+          offset += batch.query.length;
+        }
         resolve({
           links,
           alignmentCount: alignmentCountsByTask.reduce((sum, count) => sum + count, 0),
@@ -101,7 +107,7 @@ function analyseTilesInWorkerPool(
     const cancel = () => finish(workflow.signal.reason);
     workflow.signal.addEventListener("abort", cancel, { once: true });
     const reportTaskProgress = (taskIndex, count) => {
-      const next = Math.max(processedPairsByTask[taskIndex], count);
+      const next = Math.max(processedPairsByTask[taskIndex], count + skippedByTask[taskIndex]);
       processedPairs += next - processedPairsByTask[taskIndex];
       processedPairsByTask[taskIndex] = next;
       onProgress(processedPairs, totalPairs);
@@ -112,7 +118,9 @@ function analyseTilesInWorkerPool(
       try {
         const tile = tiles.next().value;
         processedPairsByTask[taskIndex] = 0;
-        worker.postMessage({ type: "analyse-batch", ...tile, identity, taskIndex, wasmModule });
+        skippedByTask[taskIndex] = tile.skipped || 0;
+        if (tile.skipped) reportTaskProgress(taskIndex, 0);
+        worker.postMessage({ type: "analyse-batch", ...tile, identity, taskIndex, wasmModule }, [tile.indexes.buffer]);
       } catch (error) { finish(error); }
     };
 
@@ -130,11 +138,11 @@ function analyseTilesInWorkerPool(
         }
 
         if (data.type !== "tile-result") return;
-        linksByTask[data.taskIndex] = data.links.map(plotLink);
+        linksByTask[data.taskIndex] = data.links;
         alignmentCountsByTask[data.taskIndex] = data.alignmentCount || 0;
         reportTaskProgress(
           data.taskIndex,
-          data.pairCount || processedPairsByTask[data.taskIndex],
+          data.pairCount ?? 0,
         );
         completed += 1;
         if (completed === totalTiles) finish();

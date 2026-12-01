@@ -4,10 +4,11 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>clinker</title>
-    <link rel="stylesheet" href="vendor/driver/driver.css?v=f59ad68748ccfe73">
-    <link rel="stylesheet" href="style.css?v=f59ad68748ccfe73">
-    <script src="vendor/d3/d3.min.js?v=f59ad68748ccfe73"></script>
-    <script src="vendor/clustermap/clustermap.min.js?v=f59ad68748ccfe73"></script>
+    <link rel="stylesheet" href="vendor/driver/driver.css?v=084fe5d86a485607">
+    <link rel="stylesheet" href="style.css?v=084fe5d86a485607">
+    <script src="vendor/d3/d3.min.js?v=084fe5d86a485607"></script>
+    <script src="vendor/clustermap/clustermap.min.js?v=084fe5d86a485607"></script>
+    <script type="importmap">{"imports":{"fflate":"./vendor/fflate/fflate.mjs?v=084fe5d86a485607"}}</script>
   </head>
   <body class="clinker-app">
     <main class="app-main">
@@ -66,7 +67,7 @@
         <div id="tour-prompt" class="tour-prompt" hidden><span>New to clinker?</span><button type="button" class="app-button" data-tour-start>Quick tour</button><button type="button" class="app-button" data-tour-dismiss>Not now</button></div>
         <clinker-editor id="plot-editor" class="plot-editor" resizable hidden></clinker-editor>
       </div>
-      <input id="clinker-file" type="file" accept="application/json,.json" hidden class="app-field">
+      <input id="clinker-file" type="file" accept=".clinker,.json,.json.gz,.gz,application/json,application/gzip,application/zip" hidden class="app-field">
     </main>
     <dialog id="help-dialog" class="app-dialog help-dialog" aria-labelledby="help-title" aria-describedby="help-intro">
       <header class="app-dialog__header">
@@ -208,6 +209,6 @@
           </div>
         </details>
     </template>
-    <script type="module" src="local.js?v=f59ad68748ccfe73"></script>
+    <script type="module" src="local.js?v=084fe5d86a485607"></script>
   </body>
 </html>

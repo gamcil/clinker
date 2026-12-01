@@ -65,15 +65,17 @@ export function parseInputFiles(
   });
 }
 
-export function openAnalysisSession(session, workflow) {
-  return workflow.request(WORKER_URL, { type: "open-session", session });
+export function openAnalysisProject(file, workflow, onProgress) {
+  return workflow.request(WORKER_URL, { type: "open-session", file }, onProgress);
 }
 
 export function postProcess({ links, ...options }, onProgress, workflow) {
+  const buffers = Object.values(links).map(column => column.buffer);
+  if (options.members) buffers.push(options.members.offsets.buffer, options.members.genes.buffer);
   return workflow.request(WORKER_URL, {
     type: "post-process",
     ...options,
     reportProgress: true,
-    links: links.map(({ query, target, identity, similarity }) => ({ query, target, identity, similarity })),
-  }, onProgress);
+    links,
+  }, onProgress, [...new Set(buffers)]);
 }

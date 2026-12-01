@@ -1,6 +1,6 @@
 use std::{io, io::Read, process::Command};
 
-use clinker_core::{AnalysisSession, ClinkerProject, ClusterPairSimilarity};
+use clinker_core::{AnalysisSession, ClinkerProject, SimilarityMatrix};
 use tiny_http::{Header, Method, Response, Server, StatusCode};
 
 include!(concat!(env!("OUT_DIR"), "/viewer-assets.rs"));
@@ -9,7 +9,15 @@ include!(concat!(env!("OUT_DIR"), "/viewer-assets.rs"));
 /// disk. A fresh loopback port and capability path identify this running figure.
 pub fn serve(
     project: &ClinkerProject,
-    similarities: &[Vec<ClusterPairSimilarity>],
+    similarities: &SimilarityMatrix,
+    no_browser: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    serve_json(project.to_json()?, similarities, no_browser)
+}
+
+pub fn serve_json(
+    project_json: Vec<u8>,
+    similarities: &SimilarityMatrix,
     no_browser: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let server =
@@ -26,7 +34,6 @@ pub fn serve(
     );
     let origin = format!("http://{address}");
     let url = format!("{origin}{prefix}");
-    let project_json = project.to_json()?;
     let similarity = serde_json::to_vec(similarities)?;
     println!("Viewer: {url}\nPress Ctrl+C to stop the local viewer.");
     if !no_browser && let Err(error) = open_browser(&url) {

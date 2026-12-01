@@ -185,7 +185,7 @@ fn applies_absolute_ranges_to_offset_sequences() {
 #[test]
 fn large_absolute_coordinates_survive_parsing_arrangement_and_project_round_trips() {
     use clinker_core::{
-        Analysis, AnalysisSession, ClinkerProject, GeneRef, Link, MAX_SEQUENCE_COORDINATE,
+        Analysis, AnalysisSession, ClinkerProject, GeneRef, MAX_SEQUENCE_COORDINATE,
     };
     for origin in [
         3_000_000_000_u64,
@@ -223,20 +223,16 @@ fn large_absolute_coordinates_survive_parsing_arrangement_and_project_round_trip
         };
         let analysis = Analysis {
             clusters,
-            links: vec![
-                Link {
-                    query: reference(0, 0),
-                    target: reference(1, 1),
-                    identity: 1.0,
-                    similarity: 1.0,
-                },
-                Link {
-                    query: reference(0, 1),
-                    target: reference(1, 0),
-                    identity: 1.0,
-                    similarity: 1.0,
-                },
-            ],
+            links: clinker_core::SequenceMatches {
+                members: clinker_core::SequenceMemberships::from_groups(vec![
+                    vec![reference(0, 0), reference(1, 1)],
+                    vec![reference(0, 1), reference(1, 0)],
+                ]),
+                query: vec![0, 1],
+                target: vec![0, 1],
+                identity: vec![1.0, 1.0],
+                similarity: vec![1.0, 1.0],
+            },
         };
         let data = analysis
             .prepare_figure(clinker_core::RowOrder::Input, &[], |_| {})

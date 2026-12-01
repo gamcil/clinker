@@ -1,25 +1,8 @@
-import { mountTreeInput } from './tree-input.mjs?v=f59ad68748ccfe73';
-import { matchTreeLeaves, resolveTree, validateTree, identifyInputClusters } from './viewer/tree.mjs?v=f59ad68748ccfe73';
+import { mountTreeInput } from './tree-input.mjs?v=084fe5d86a485607';
+import { matchTreeLeaves, resolveTree, validateTree, identifyInputClusters } from './viewer/tree.mjs?v=084fe5d86a485607';
 
 function frameTree(chart) {
-  const bounds = chart.figureBounds();
-  if (!bounds) return;
-  const x = bounds.minX - 20;
-  const y = bounds.minY - 20;
-  const width = bounds.maxX - bounds.minX + 40;
-  const height = bounds.maxY - bounds.minY + 40;
-  const viewport = document.querySelector('#plot').getBoundingClientRect();
-  const config = chart.config().plot;
-  if (!(width > 0 && height > 0 && viewport.width > 0 && viewport.height > 0)) return;
-  const fit = Math.min(viewport.width / width, viewport.height / height);
-  const k = Math.min(config.maxZoom, Math.max(config.minZoom, config.renderer === 'svg' ? fit : Math.max(1, fit)));
-  const camera = {
-    x: Math.max(0, (viewport.width - width * k) / 2) - x * k,
-    y: Math.max(0, (viewport.height - height * k) / 2) - y * k,
-    k,
-  };
-  chart.state({ ...chart.state(), camera });
-  chart.clearHistory();
+  chart.fitFigure();
 }
 
 export function mountTreeImport({ button, getChart, getRunInputs, onRunChange = () => {}, onChange }) {
@@ -34,6 +17,9 @@ export function mountTreeImport({ button, getChart, getRunInputs, onRunChange = 
   let unsubscribe;
   let target;
   let targetData;
+  let revision = 0;
+  let targetRevision = 0;
+  let replacingTree = false;
   let inspectionVersion = 0;
   let continuation = null;
   const runContainer = document.querySelector('#run-tree-fields');
@@ -43,13 +29,19 @@ export function mountTreeImport({ button, getChart, getRunInputs, onRunChange = 
   }) : null;
   const plotInput = mountTreeInput(document.querySelector('#dialog-tree-fields'), {
     onChange: () => { apply.disabled = !plotInput.snapshot() || !plotInput.ready(); },
-    isCurrent: () => !!continuation || (target === getChart() && targetData === target.data()),
+    isCurrent: () => !!continuation || (target === getChart() && targetData?.clusters === target.data()?.clusters && targetRevision === revision),
   });
-  const retainActiveTree = () => {
-    const tree = getChart().data()?.tree;
-    if (!tree) return;
-    if (activeSource === 'clustering') dendrogram = structuredClone(tree);
-    else inactive = structuredClone(tree);
+  const replaceTree = (chart, tree, source) => {
+    const previous = chart.data()?.tree ? structuredClone(chart.data().tree) : null;
+    const previousSource = activeSource;
+    replacingTree = true;
+    try { chart.tree(tree); }
+    finally { replacingTree = false; }
+    if (previous) {
+      if (previousSource === 'clustering') dendrogram = previous;
+      else inactive = previous;
+    }
+    activeSource = source;
   };
   const syncOrder = () => {
     const chart = getChart();
@@ -84,7 +76,10 @@ export function mountTreeImport({ button, getChart, getRunInputs, onRunChange = 
       dendrogram = null;
       activeSource = 'imported';
       boundChart = getChart();
-      unsubscribe = boundChart.on('change', syncOrder);
+      unsubscribe = boundChart.on('change', event => {
+        if (!['history.change', 'selection.change', 'loci.select', 'renderer.change'].includes(event.type)) revision++;
+        if (!replacingTree) syncOrder();
+      });
     }
     syncOrder();
   };
@@ -98,19 +93,14 @@ export function mountTreeImport({ button, getChart, getRunInputs, onRunChange = 
         const next = selected === 'clustering' ? dendrogram : inactive;
         if (!next || (chart.data().tree && activeSource === (selected === 'clustering' ? 'clustering' : 'imported'))) return;
         validateTree(next, new Set(chart.data().clusters.map(cluster => cluster.uid)));
-        retainActiveTree();
-        activeSource = selected === 'clustering' ? 'clustering' : 'imported';
-        chart.data({ ...chart.data(), tree: structuredClone(next) });
+        replaceTree(chart, next, selected === 'clustering' ? 'clustering' : 'imported');
         if (selected === 'tree') inactive = null;
         frameTree(chart);
         onChange(selected === 'clustering' ? 'Showing clustering dendrogram from gene-cluster similarity.' : 'Using imported tree order.');
       } else if (selected === 'computed') {
         const hadTree = Boolean(chart.data().tree);
         if (hadTree) {
-          retainActiveTree();
-          const data = { ...chart.data() };
-          delete data.tree;
-          chart.data(data);
+          replaceTree(chart, null, activeSource);
         }
         chart.state({ ...chart.state(), clusterOrder: [] });
         onChange(hadTree ? 'Default order applied. Your tree is still available under Row order.' : 'Default order applied.');
@@ -132,6 +122,7 @@ export function mountTreeImport({ button, getChart, getRunInputs, onRunChange = 
   const open = (draft = null, clusters = null) => {
     target = getChart();
     targetData = target.data();
+    targetRevision = revision;
     if (!clusters && !targetData) return;
     plotInput.reset(draft);
     plotInput.setContext({ clusters: clusters || targetData.clusters });
@@ -144,7 +135,7 @@ export function mountTreeImport({ button, getChart, getRunInputs, onRunChange = 
     if (!plotInput.ready()) return;
     const { tree, clusters, assignments } = plotInput.resolve();
     try {
-      if (!continuation && (target !== getChart() || targetData !== target.data())) throw new Error('The figure changed. Reopen tree import before applying a tree.');
+      if (!continuation && (target !== getChart() || targetData?.clusters !== target.data()?.clusters || targetRevision !== revision)) throw new Error('The figure changed. Reopen tree import before applying a tree.');
       const resolved = resolveTree(tree, clusters, assignments);
       if (continuation) {
         const waiting = continuation;
@@ -153,29 +144,29 @@ export function mountTreeImport({ button, getChart, getRunInputs, onRunChange = 
         dialog.close();
         waiting.resolve(resolved);
       } else {
-        retainActiveTree();
-        activeSource = 'imported';
-        target.data({ ...targetData, tree: resolved });
+        replaceTree(target, resolved, 'imported');
         inactive = null;
         syncOrder();
         frameTree(target);
         onChange('Attached tree. Click an internal node to rotate its children; row dragging follows the tree.');
         dialog.close();
       }
-    } catch (error) { onChange(error.message || String(error)); }
+    } catch (error) { onChange(error.message || String(error), { tone: 'error' }); }
   });
   remove.addEventListener('click', () => {
     button.closest('details').open = false;
     const chart = getChart();
-    if (activeSource !== 'clustering' && chart.data().tree) {
-      const next = { ...chart.data() };
-      delete next.tree;
-      chart.data(next);
-      chart.state({ ...chart.state(), clusterOrder: [] });
+    try {
+      if (activeSource !== 'clustering' && chart.data().tree) {
+        replaceTree(chart, null, activeSource);
+        chart.state({ ...chart.state(), clusterOrder: [] });
+      }
+      inactive = null;
+      syncOrder();
+      onChange('Removed imported tree.');
+    } catch (error) {
+      onChange(error.message || String(error), { tone: 'error' });
     }
-    inactive = null;
-    syncOrder();
-    onChange('Removed imported tree.');
   });
   dialog.addEventListener('keydown', event => event.stopPropagation());
   dialog.addEventListener('close', () => {

@@ -23,7 +23,7 @@ pub fn html(plot_json: &str) -> String {
     html.push_str("</script><script>const data=");
     html.push_str(&safe_json);
     html.push_str(
-        ";const chart=ClusterMap.ClusterMap();d3.select('#plot').datum(data).call(chart);</script></body></html>",
+        ";if(data.links && data.links.querySet){const x=data.links;for(const k of ['geneClusterRanks','setOffsets','setGenes','querySet','targetSet'])x[k]=Uint32Array.from(x[k]);for(const k of ['identity','similarity'])x[k]=Float32Array.from(x[k]);data.links=ClusterMap.FactorisedMatches.fromTransferred(x);}const chart=ClusterMap.ClusterMap();d3.select('#plot').datum(data).call(chart);</script></body></html>",
     );
     html
 }

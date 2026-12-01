@@ -58,19 +58,8 @@ fn ward_leaf_order(distances: &[f64], count: usize) -> Vec<usize> {
 fn ward_tree(distances: &[f64], count: usize) -> Node {
     assert_eq!(distances.len(), count * (count - 1) / 2);
 
-    // Reuse one of the original cluster slots at each merge. This keeps the
-    // matrix n × n rather than allocating a new row for every internal node.
-    let mut matrix = vec![0.0; count * count];
-    let mut index = 0;
-    for row in 0..count {
-        for column in row + 1..count {
-            let distance = distances[index];
-            matrix[row * count + column] = distance;
-            matrix[column * count + row] = distance;
-            index += 1;
-        }
-    }
-
+    // Reuse cluster slots and store only one copy of each symmetric distance.
+    let mut matrix = distances.to_vec();
     let mut active = vec![true; count];
     let mut sizes = vec![1_usize; count];
     let mut nodes = (0..count).map(Node::Leaf).collect::<Vec<_>>();
@@ -119,8 +108,8 @@ fn nearest_neighbour(current: usize, active: &[bool], matrix: &[f64], count: usi
         .enumerate()
         .filter(|(candidate, is_active)| *candidate != current && **is_active)
         .min_by(|(left, _), (right, _)| {
-            matrix[current * count + *left]
-                .total_cmp(&matrix[current * count + *right])
+            condensed_distance(matrix, count, current, *left)
+                .total_cmp(&condensed_distance(matrix, count, current, *right))
                 .then_with(|| left.cmp(right))
         })
         .map(|(index, _)| index)
@@ -139,23 +128,22 @@ fn merge_ward(
     // Keeping the lower slot makes ties and resulting leaf order reproducible.
     let (keep, remove) = (one.min(two), one.max(two));
     let (one_size, two_size) = (sizes[keep] as f64, sizes[remove] as f64);
-    let between = matrix[keep * count + remove];
+    let between = condensed_distance(matrix, count, keep, remove);
 
     for other in 0..count {
         if other == keep || other == remove || !active[other] {
             continue;
         }
         let other_size = sizes[other] as f64;
-        let keep_distance = matrix[keep * count + other];
-        let remove_distance = matrix[remove * count + other];
+        let keep_distance = condensed_distance(matrix, count, keep, other);
+        let remove_distance = condensed_distance(matrix, count, remove, other);
         // Lance-Williams update for Ward's minimum-variance linkage.
         let squared = ((one_size + other_size) * keep_distance.powi(2)
             + (two_size + other_size) * remove_distance.powi(2)
             - other_size * between.powi(2))
             / (one_size + two_size + other_size);
         let distance = squared.max(0.0).sqrt();
-        matrix[keep * count + other] = distance;
-        matrix[other * count + keep] = distance;
+        matrix[condensed_index(count, keep, other)] = distance;
     }
 
     let old_keep = std::mem::replace(&mut nodes[keep], Node::Leaf(keep));
@@ -322,8 +310,12 @@ fn bounded_leaf_order(node: &Node, distances: &[f64], count: usize, limit: usize
 }
 
 fn condensed_distance(distances: &[f64], count: usize, one: usize, two: usize) -> f64 {
+    distances[condensed_index(count, one, two)]
+}
+
+fn condensed_index(count: usize, one: usize, two: usize) -> usize {
     let (row, column) = (one.min(two), one.max(two));
-    distances[row * (2 * count - row - 1) / 2 + column - row - 1]
+    row * (2 * count - row - 1) / 2 + column - row - 1
 }
 
 #[cfg(test)]

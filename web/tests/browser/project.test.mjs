@@ -1,6 +1,10 @@
+import { compactAnalysisLinks } from '../../src/viewer/compact-links.mjs';
+import { FactorisedMatches } from 'clustermap.js';
+import { parseProjectFile } from '../../src/viewer/project.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
 import { resolve } from 'node:path';
 import { root, openApp } from './helpers.mjs';
 
@@ -119,7 +123,7 @@ test('analysis, cancellation, failure recovery and project exports preserve the 
     chart.state(state);
     return { gene: gene.uid, state: chart.state(), names: Object.fromEntries(chart.data().clusters.map(c => [c.uid, c.name])) };
   });
-  const figure = () => page.evaluate(() => document.querySelector('#plot-editor').chart.project());
+  const figure = () => page.evaluate(() => (() => { const chart = document.querySelector('#plot-editor').chart; const data = chart.data(); return { data: { ...data, links: [...data.links.values()] }, state: chart.state(), config: chart.config() }; })());
   const sources = await page.evaluate(() => document.querySelector('#plot-editor').chart.data().clusters.map(cluster => cluster.source_file));
   async function importAnnotations(name, text, mode) {
     await page.locator('#add-data-menu > summary').click();
@@ -181,11 +185,11 @@ test('analysis, cancellation, failure recovery and project exports preserve the 
   assert.deepEqual(contents(afterRedo), contents(afterDelete));
   assert.deepEqual(afterRedo.state.clusterOrder, expected.state.clusterOrder);
   await page.locator('#edit-plot').click();
-  async function download(id) {
+  async function download(id, binary = false) {
     await page.locator('#file-menu > summary').click();
     const downloading = page.waitForEvent('download');
     await page.locator(id).click();
-    return readFile(await (await downloading).path(), 'utf8');
+    return readFile(await (await downloading).path(), binary ? undefined : 'utf8');
   }
   function checkCsv(csv) {
     for (const line of csv.trim().split('\n').slice(1)) {
@@ -197,7 +201,20 @@ test('analysis, cancellation, failure recovery and project exports preserve the 
     }
   }
   checkCsv(await download('#download-matrix'));
-  const project = await download('#download-project');
+  await page.evaluate(() => {
+    const chart = document.querySelector('#plot-editor').chart;
+    const ids = [...chart.data().links.values()].slice(0, 2).map(link => link.uid);
+    chart.patch([{ type: 'links.update', ids: [ids[0]], changes: { label: 'Saved link', hidden: true } },
+      { type: 'links.delete', ids: [ids[1]] }]);
+  });
+  const projectFigure = await page.evaluate(() => (() => { const chart = document.querySelector('#plot-editor').chart; const data = chart.data(); return { data: { ...data, links: [...data.links.values()] }, state: chart.state(), config: chart.config() }; })());
+  const project = await download('#download-project', true);
+  const compactSaved = await parseProjectFile(new Blob([project]));
+  compactSaved.figure.linkEdits.base = compactAnalysisLinks(structuredClone(compactSaved.analysis), FactorisedMatches).fingerprint;
+  const jsonProject = JSON.stringify(compactSaved, (_, value) => ArrayBuffer.isView(value) ? Array.from(value) : value);
+  const compressedProject = gzipSync(jsonProject);
+  assert.equal(compactSaved.version, 3);
+  assert.equal(Object.hasOwn(compactSaved.figure.data, 'links'), false);
   const openProject = buffer => page.locator('#clinker-file').setInputFiles({
     name: 'edited.json', mimeType: 'application/json', buffer: Buffer.from(buffer),
   });
@@ -207,8 +224,8 @@ test('analysis, cancellation, failure recovery and project exports preserve the 
     for (const id of ['#analyse', '#load-example', '#open-project-start', '#download-matrix', '#download-svg', '#download-project']) {
       assert.equal(await page.locator(id).isEnabled(), true, id);
     }
-    const preserved = await page.evaluate(() => document.querySelector('#plot-editor').chart.project());
-    assert.deepEqual(preserved.data, JSON.parse(project).data);
+    const preserved = await page.evaluate(() => (() => { const chart = document.querySelector('#plot-editor').chart; const data = chart.data(); return { data: { ...data, links: [...data.links.values()] }, state: chart.state(), config: chart.config() }; })());
+    assert.deepEqual(preserved.data, projectFigure.data);
     assert.deepEqual(preserved.state.clusterOrder, expected.state.clusterOrder);
   }
   await page.locator('#new-run').click();
@@ -253,12 +270,17 @@ test('analysis, cancellation, failure recovery and project exports preserve the 
   await openProject('{invalid json');
   await checkRecovery();
   assert.match(await page.locator('#run-status').textContent(), /Could not open project/);
-  const invalid = JSON.parse(project);
-  invalid.data.clusters[1].uid = invalid.data.clusters[0].uid;
+  const wrongBase = JSON.parse(jsonProject);
+  wrongBase.figure.linkEdits.base = 'not-the-original-base';
+  await openProject(JSON.stringify(wrongBase));
+  await checkRecovery();
+  assert.match(await page.locator('#run-status').textContent(), /does not match its base/);
+  const invalid = JSON.parse(jsonProject);
+  invalid.figure.data.clusters[1].uid = invalid.figure.data.clusters[0].uid;
   await openProject(JSON.stringify(invalid));
   await checkRecovery();
   assert.match(await page.locator('#run-status').textContent(), /unique uid/);
-  const incompatible = JSON.parse(project);
+  const incompatible = JSON.parse(jsonProject);
   incompatible.analysis.version = 999;
   await openProject(JSON.stringify(incompatible));
   await checkRecovery();
@@ -273,12 +295,7 @@ test('analysis, cancellation, failure recovery and project exports preserve the 
     };
     window.ClusterMap.ClusterMap = () => {
       const next = factory();
-      const state = next.state;
-      next.state = function(...args) {
-        const result = state.apply(this, args);
-        if (args.length) throw new Error('Injected figure mount failure');
-        return result;
-      };
+      next.loadCompactProject = () => { throw new Error('Injected figure mount failure'); };
       return next;
     };
   });
@@ -300,12 +317,26 @@ test('analysis, cancellation, failure recovery and project exports preserve the 
   await page.reload();
   await page.locator('#clinker-file').setInputFiles({ name: 'edited.json', mimeType: 'application/json', buffer: Buffer.from(project) });
   await page.waitForFunction(() => document.querySelector('#plot-status').textContent.includes('Loaded clinker project'), {}, { timeout: 60000 });
-  const reopened = await page.evaluate(() => document.querySelector('#plot-editor').chart.project());
-  assert.deepEqual(reopened.data, afterRedo.data);
+  const reopened = await page.evaluate(() => (() => { const chart = document.querySelector('#plot-editor').chart; const data = chart.data(); return { data: { ...data, links: [...data.links.values()] }, state: chart.state(), config: chart.config() }; })());
+  function assertRestored(actual, expected) {
+    const adjusted = structuredClone(actual);
+    assert.equal(adjusted.links.length, expected.links.length);
+    for (let i = 0; i < adjusted.links.length; i++) {
+      for (const key of ['identity', 'similarity']) {
+        assert.ok(Math.abs(adjusted.links[i][key] - expected.links[i][key]) <= 0.5 / 65535 + 1e-7);
+        adjusted.links[i][key] = expected.links[i][key];
+      }
+    }
+    assert.deepEqual(adjusted, expected);
+  }
+  assertRestored(reopened.data, projectFigure.data);
   assert.deepEqual(reopened.state.clusterOrder, expected.state.clusterOrder);
   assert.equal(reopened.data.clusters.flatMap(c => c.loci.flatMap(l => l.genes)).find(g => g.uid === expected.gene).label, 'Audit edited gene');
   checkCsv(await download('#download-matrix'));
   assert.match(await download('#download-svg'), /Audit edited gene/);
+  await openProject(compressedProject);
+  await page.waitForFunction(() => document.querySelector('#plot-status').textContent.includes('Loaded clinker project'), {}, { timeout: 60000 });
+  assertRestored((await page.evaluate(() => (() => { const chart = document.querySelector('#plot-editor').chart; const data = chart.data(); return { data: { ...data, links: [...data.links.values()] }, state: chart.state(), config: chart.config() }; })())).data, projectFigure.data);
   await page.setViewportSize({ width: 2000, height: 1400 });
   await page.reload();
   await page.locator('#load-example').click();
