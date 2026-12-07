@@ -172,12 +172,12 @@ jobs:
         run: |
           node --check web/src/app.js
           node --check web/src/worker.js
-      - name: Test web workflows
-        run: node --test web/tests/*.test.mjs
       - name: Install wasm-pack
         run: cargo install wasm-pack --locked
       - name: Build static web app
         run: sh web/build.sh
+      - name: Test web workflows
+        run: node --test web/tests/*.test.mjs
       - name: Test compiled WASM
         run: npm --prefix web run test:wasm
       - name: Install test browser

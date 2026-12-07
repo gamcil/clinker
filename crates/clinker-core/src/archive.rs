@@ -175,8 +175,10 @@ impl ClinkerProject {
                 entry.read_exact(&mut bytes[..words * 4])?;
                 values.extend(
                     bytes[..words * 4]
-                        .chunks_exact(4)
-                        .map(|word| u32::from_le_bytes(word.try_into().unwrap())),
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|word| u32::from_le_bytes(*word)),
                 );
             }
             columns.push(values);
