@@ -254,6 +254,7 @@ fn large_absolute_coordinates_survive_parsing_arrangement_and_project_round_trip
             clinker_core::AlignmentSettings::Aligned {
                 prefilter: None,
                 cluster_similar: false,
+                cluster_identity: 95,
             },
             Vec::new(),
         )

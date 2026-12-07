@@ -70,11 +70,17 @@ struct BrowserAnalysisSettings {
     no_align: bool,
     #[serde(default)]
     cluster_similar: bool,
+    #[serde(default = "default_cluster_identity")]
+    cluster_identity: u8,
     kmer_size: usize,
     min_shared_kmers: usize,
     identity_cutoff: f32,
     #[serde(default)]
     genbank: BrowserGenBankOptions,
+}
+
+fn default_cluster_identity() -> u8 {
+    95
 }
 
 impl BrowserAnalysisSettings {
@@ -84,6 +90,7 @@ impl BrowserAnalysisSettings {
         } else {
             AlignmentSettings::Aligned {
                 cluster_similar: self.cluster_similar,
+                cluster_identity: self.cluster_identity,
                 prefilter: self.enabled.then_some(KmerPrefilter {
                     kmer_size: self.kmer_size,
                     min_shared_kmers: self.min_shared_kmers,
@@ -507,6 +514,7 @@ fn report_progress_event_if_due(
 }
 
 /// Build groups and the default synteny ordering after browser tile work.
+#[allow(clippy::too_many_arguments)]
 #[wasm_bindgen]
 pub fn post_process(
     layout: JsValue,
@@ -619,6 +627,15 @@ pub fn open_session(session: JsValue) -> Result<JsValue, JsValue> {
             .map_err(|error| JsValue::from_str(&error.to_string()))?,
     };
     encode_with_similarity(&result, &result.similarity_matrix)
+}
+
+#[wasm_bindgen]
+pub fn validate_session(session: JsValue) -> Result<(), JsValue> {
+    let session = serde_wasm_bindgen::from_value::<AnalysisSession>(session)
+        .map_err(|error| JsValue::from_str(&format!("invalid analysis session: {error}")))?;
+    session
+        .validate()
+        .map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
 fn post_process_analysis(
@@ -846,6 +863,7 @@ where
         AnalysisOptions {
             identity_cutoff: prefilter.identity_cutoff,
             cluster_similar: prefilter.cluster_similar && !prefilter.no_align,
+            cluster_identity: prefilter.cluster_identity,
             prefilter: (prefilter.enabled && !prefilter.no_align).then_some(KmerPrefilter {
                 kmer_size: prefilter.kmer_size,
                 min_shared_kmers: prefilter.min_shared_kmers,

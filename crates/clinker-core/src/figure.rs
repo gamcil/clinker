@@ -148,7 +148,8 @@ impl Analysis {
             completed: count,
             total: count,
         });
-        let plot_data = self.arrange_plot_data(&ordering.order, definitions, &mut progress);
+        let plot_data =
+            self.arrange_plot_data(&ordering, &similarity_matrix, definitions, &mut progress);
         let clustering_dendrogram = ClusteringDendrogram::from_ordering(self, &ordering);
         Ok(PreparedFigure {
             plot_data,

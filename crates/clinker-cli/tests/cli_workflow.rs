@@ -358,6 +358,7 @@ fn session_settings_are_inherited_and_changes_rebuild_all_comparisons() {
         saved.alignment(),
         Some(AlignmentSettings::Aligned {
             cluster_similar: false,
+            cluster_identity: 95,
             prefilter: Some(KmerPrefilter {
                 kmer_size: 5,
                 min_shared_kmers: 8
@@ -398,7 +399,8 @@ fn session_settings_are_inherited_and_changes_rebuild_all_comparisons() {
         rebuilt.alignment(),
         Some(AlignmentSettings::Aligned {
             prefilter: None,
-            cluster_similar: false
+            cluster_similar: false,
+            cluster_identity: 95,
         })
     );
     succeeds(

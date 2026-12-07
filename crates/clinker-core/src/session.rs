@@ -9,6 +9,13 @@ use crate::{
 pub const ANALYSIS_SESSION_FORMAT: &str = "clinker-analysis";
 pub const ANALYSIS_SESSION_VERSION: u32 = 1;
 
+fn default_cluster_identity() -> u8 {
+    95
+}
+fn is_default_cluster_identity(value: &u8) -> bool {
+    *value == 95
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "mode", rename_all = "camelCase", deny_unknown_fields)]
 pub enum AlignmentSettings {
@@ -17,6 +24,11 @@ pub enum AlignmentSettings {
         prefilter: Option<KmerPrefilter>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         cluster_similar: bool,
+        #[serde(
+            default = "default_cluster_identity",
+            skip_serializing_if = "is_default_cluster_identity"
+        )]
+        cluster_identity: u8,
     },
 }
 
@@ -27,10 +39,12 @@ impl AlignmentSettings {
             Self::Aligned {
                 prefilter,
                 cluster_similar,
+                cluster_identity,
             } => Some(AnalysisOptions {
                 identity_cutoff,
                 prefilter,
                 cluster_similar,
+                cluster_identity,
             }),
         }
     }
@@ -49,6 +63,12 @@ impl AlignmentSettings {
                     ..
                 }
             ),
+            cluster_identity: match self {
+                Self::Skipped => default_cluster_identity(),
+                Self::Aligned {
+                    cluster_identity, ..
+                } => cluster_identity,
+            },
         }
         .validate()
     }
@@ -222,6 +242,25 @@ ORIGIN
 "#;
 
     #[test]
+    fn clustering_identity_round_trips_and_defaults_for_older_sessions() {
+        let old: super::AlignmentSettings =
+            serde_json::from_str(r#"{"mode":"aligned","prefilter":null,"cluster_similar":true}"#)
+                .unwrap();
+        assert_eq!(old.options(0.3).unwrap().cluster_identity, 95);
+        let setting = super::AlignmentSettings::Aligned {
+            prefilter: None,
+            cluster_similar: true,
+            cluster_identity: 99,
+        };
+        let encoded = serde_json::to_string(&setting).unwrap();
+        assert_eq!(
+            serde_json::from_str::<super::AlignmentSettings>(&encoded).unwrap(),
+            setting
+        );
+        assert_eq!(setting.options(0.3).unwrap().cluster_identity, 99);
+    }
+
+    #[test]
     fn round_trips_full_analysis_state() {
         let analysis = analyse(
             &[
@@ -243,6 +282,7 @@ ORIGIN
             crate::AlignmentSettings::Aligned {
                 prefilter: None,
                 cluster_similar: false,
+                cluster_identity: 95,
             },
             vec![GeneGroupDefinition {
                 label: "Example".into(),
@@ -265,6 +305,7 @@ ORIGIN
         ));
         inconsistent.alignment = Some(crate::AlignmentSettings::Aligned {
             cluster_similar: false,
+            cluster_identity: 95,
             prefilter: Some(crate::KmerPrefilter {
                 kmer_size: 0,
                 min_shared_kmers: 3,
@@ -362,6 +403,7 @@ ORIGIN
             crate::AlignmentSettings::Aligned {
                 prefilter: None,
                 cluster_similar: false,
+                cluster_identity: 95,
             },
             Vec::new(),
         )

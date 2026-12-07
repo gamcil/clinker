@@ -125,7 +125,7 @@ impl SequenceMatches {
         let mut query_best = vec![0.0f32; count];
         let mut target_best = vec![0.0f32; genes.len()];
         let mut touched_clusters = Vec::new();
-        let mut touched_genes = Vec::new();
+        let mut touched_genes = vec![0u64; genes.len().div_ceil(64)];
         let mut completed = 0usize;
         for query_cluster in 0..count {
             query_sums.fill(0.0);
@@ -149,7 +149,7 @@ impl SequenceMatches {
                         }
                         if score > target_best[target_index] {
                             if target_best[target_index] == 0.0 {
-                                touched_genes.push(target_index);
+                                touched_genes[target_index / 64] |= 1u64 << (target_index % 64);
                             }
                             target_best[target_index] = score;
                         }
@@ -161,11 +161,16 @@ impl SequenceMatches {
                     query_best[target] = 0.0;
                 }
             }
-            touched_genes.sort_unstable();
-            for target_index in touched_genes.drain(..) {
-                let (gene, length) = genes[target_index];
-                target_sums[gene.cluster] += f64::from(target_best[target_index]) * length as f64;
-                target_best[target_index] = 0.0;
+            for (word_index, word) in touched_genes.iter_mut().enumerate() {
+                let mut bits = std::mem::take(word);
+                while bits != 0 {
+                    let target_index = word_index * 64 + bits.trailing_zeros() as usize;
+                    let (gene, length) = genes[target_index];
+                    target_sums[gene.cluster] +=
+                        f64::from(target_best[target_index]) * length as f64;
+                    target_best[target_index] = 0.0;
+                    bits &= bits - 1;
+                }
             }
             for target in query_cluster + 1..count {
                 let query_coverage = if lengths[query_cluster] == 0 {
@@ -285,17 +290,13 @@ impl Analysis {
             };
         }
         assert_eq!(matrix.count, count);
-        let mut condensed = Vec::with_capacity(count * (count - 1) / 2);
-        for query in 0..count {
-            for target in query + 1..count {
-                condensed.push(1.0 - f64::from(matrix.get(query, target).similarity));
-            }
-        }
         let ClusterOrdering {
             mut order,
             mut merges,
             heights,
-        } = ward_ordering(&condensed, count);
+        } = ward_ordering(count, |query, target| {
+            1.0 - f64::from(matrix.get(query, target).similarity)
+        });
         orient_strongest_component_first_by(&mut order, count, |i, j| {
             f64::from(matrix.get(i, j).similarity)
         });
@@ -341,8 +342,8 @@ fn orient_strongest_component_first_by(
     let mut strengths = vec![(0.0, 0); count];
     for (cluster, &component) in components.iter().enumerate() {
         strengths[component].1 += 1;
-        for other in cluster + 1..count {
-            if components[other] == component {
+        for (other, &other_component) in components.iter().enumerate().skip(cluster + 1) {
+            if other_component == component {
                 strengths[component].0 += similarity(cluster, other);
             }
         }

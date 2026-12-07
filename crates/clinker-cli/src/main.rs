@@ -156,6 +156,7 @@ fn alignment_settings(args: &Args, saved: Option<AlignmentSettings>) -> Alignmen
         return saved.unwrap_or(AlignmentSettings::Aligned {
             prefilter: None,
             cluster_similar: false,
+            cluster_identity: 95,
         });
     }
     let inherited = match saved {
@@ -181,6 +182,12 @@ fn alignment_settings(args: &Args, saved: Option<AlignmentSettings>) -> Alignmen
     };
     AlignmentSettings::Aligned {
         prefilter,
+        cluster_identity: match saved {
+            Some(AlignmentSettings::Aligned {
+                cluster_identity, ..
+            }) => cluster_identity,
+            _ => 95,
+        },
         cluster_similar: !args.no_cluster_similar
             && (args.cluster_similar
                 || matches!(

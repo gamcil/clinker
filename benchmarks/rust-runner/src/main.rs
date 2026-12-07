@@ -27,6 +27,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let options = AnalysisOptions {
         cluster_similar: false,
+        cluster_identity: 95,
         identity_cutoff: args[3].parse()?,
         prefilter,
     };

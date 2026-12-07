@@ -10,9 +10,12 @@ pub struct ClusterOrdering {
 }
 
 /// Build a Ward hierarchy, then approximately minimize neighbouring distances
-/// while preserving its groups. Retaining 32 endpoint alternatives per subtree
+/// while preserving its groups. Retaining 64 endpoint alternatives per subtree
 /// bounds the leaf-ordering work; the hierarchy uses O(n²) time and memory.
-pub(crate) fn ward_ordering(distances: &[f64], count: usize) -> ClusterOrdering {
+pub(crate) fn ward_ordering(
+    count: usize,
+    distance: impl Fn(usize, usize) -> f64,
+) -> ClusterOrdering {
     if count < 2 {
         return ClusterOrdering {
             order: (0..count).collect(),
@@ -20,8 +23,14 @@ pub(crate) fn ward_ordering(distances: &[f64], count: usize) -> ClusterOrdering 
             heights: Vec::new(),
         };
     }
-    let tree = ward_tree(distances, count);
-    let order = bounded_leaf_order(&tree, distances, count, 32);
+    let mut matrix = Vec::with_capacity(count * (count - 1) / 2);
+    for a in 0..count {
+        for b in a + 1..count {
+            matrix.push(distance(a, b) as f32);
+        }
+    }
+    let tree = build_ward_tree(matrix, count);
+    let order = bounded_leaf_order_by(&tree, &distance, count, 64);
     let mut merges = Vec::with_capacity(count - 1);
     let mut heights = Vec::with_capacity(count - 1);
     let mut stack = vec![(&tree, false)];
@@ -52,14 +61,11 @@ pub(crate) fn ward_ordering(distances: &[f64], count: usize) -> ClusterOrdering 
 
 #[cfg(test)]
 fn ward_leaf_order(distances: &[f64], count: usize) -> Vec<usize> {
-    ward_ordering(distances, count).order
+    ward_ordering(count, |a, b| condensed_distance(distances, count, a, b)).order
 }
 
-fn ward_tree(distances: &[f64], count: usize) -> Node {
-    assert_eq!(distances.len(), count * (count - 1) / 2);
-
-    // Reuse cluster slots and store only one copy of each symmetric distance.
-    let mut matrix = distances.to_vec();
+fn build_ward_tree(mut matrix: Vec<f32>, count: usize) -> Node {
+    assert_eq!(matrix.len(), count * (count - 1) / 2);
     let mut active = vec![true; count];
     let mut sizes = vec![1_usize; count];
     let mut nodes = (0..count).map(Node::Leaf).collect::<Vec<_>>();
@@ -102,14 +108,14 @@ fn first_active(active: &[bool]) -> usize {
         .expect("at least one cluster remains active")
 }
 
-fn nearest_neighbour(current: usize, active: &[bool], matrix: &[f64], count: usize) -> usize {
+fn nearest_neighbour(current: usize, active: &[bool], matrix: &[f32], count: usize) -> usize {
     active
         .iter()
         .enumerate()
         .filter(|(candidate, is_active)| *candidate != current && **is_active)
         .min_by(|(left, _), (right, _)| {
-            condensed_distance(matrix, count, current, *left)
-                .total_cmp(&condensed_distance(matrix, count, current, *right))
+            matrix[condensed_index(count, current, *left)]
+                .total_cmp(&matrix[condensed_index(count, current, *right)])
                 .then_with(|| left.cmp(right))
         })
         .map(|(index, _)| index)
@@ -119,7 +125,7 @@ fn nearest_neighbour(current: usize, active: &[bool], matrix: &[f64], count: usi
 fn merge_ward(
     one: usize,
     two: usize,
-    matrix: &mut [f64],
+    matrix: &mut [f32],
     active: &mut [bool],
     sizes: &mut [usize],
     nodes: &mut [Node],
@@ -128,22 +134,22 @@ fn merge_ward(
     // Keeping the lower slot makes ties and resulting leaf order reproducible.
     let (keep, remove) = (one.min(two), one.max(two));
     let (one_size, two_size) = (sizes[keep] as f64, sizes[remove] as f64);
-    let between = condensed_distance(matrix, count, keep, remove);
+    let between = f64::from(matrix[condensed_index(count, keep, remove)]);
 
     for other in 0..count {
         if other == keep || other == remove || !active[other] {
             continue;
         }
         let other_size = sizes[other] as f64;
-        let keep_distance = condensed_distance(matrix, count, keep, other);
-        let remove_distance = condensed_distance(matrix, count, remove, other);
+        let keep_distance = f64::from(matrix[condensed_index(count, keep, other)]);
+        let remove_distance = f64::from(matrix[condensed_index(count, remove, other)]);
         // Lance-Williams update for Ward's minimum-variance linkage.
         let squared = ((one_size + other_size) * keep_distance.powi(2)
             + (two_size + other_size) * remove_distance.powi(2)
             - other_size * between.powi(2))
             / (one_size + two_size + other_size);
         let distance = squared.max(0.0).sqrt();
-        matrix[condensed_index(count, keep, other)] = distance;
+        matrix[condensed_index(count, keep, other)] = distance as f32;
     }
 
     let old_keep = std::mem::replace(&mut nodes[keep], Node::Leaf(keep));
@@ -180,10 +186,24 @@ struct Candidate {
     join: Join,
 }
 
+#[cfg(test)]
 fn bounded_leaf_order(node: &Node, distances: &[f64], count: usize, limit: usize) -> Vec<usize> {
+    bounded_leaf_order_by(
+        node,
+        &|a, b| condensed_distance(distances, count, a, b),
+        count,
+        limit,
+    )
+}
+fn bounded_leaf_order_by(
+    node: &Node,
+    distance: &impl Fn(usize, usize) -> f64,
+    count: usize,
+    limit: usize,
+) -> Vec<usize> {
     fn fill(
         node: &Node,
-        distances: &[f64],
+        distance: &impl Fn(usize, usize) -> f64,
         count: usize,
         limit: usize,
         traces: &mut Vec<Join>,
@@ -198,8 +218,8 @@ fn bounded_leaf_order(node: &Node, distances: &[f64], count: usize, limit: usize
                 }];
             }
             Node::Merge(left_node, right_node, _) => (
-                fill(left_node, distances, count, limit, traces),
-                fill(right_node, distances, count, limit, traces),
+                fill(left_node, distance, count, limit, traces),
+                fill(right_node, distance, count, limit, traces),
             ),
         };
         let mut candidates = Vec::with_capacity(4 * left.len() * right.len());
@@ -217,9 +237,8 @@ fn bounded_leaf_order(node: &Node, distances: &[f64], count: usize, limit: usize
                         } else {
                             (right_order.first, right_order.last)
                         };
-                        let cost = left_order.cost
-                            + right_order.cost
-                            + condensed_distance(distances, count, left_end, right_start);
+                        let cost =
+                            left_order.cost + right_order.cost + distance(left_end, right_start);
                         // A path and its reversal have equal cost. Store one orientation.
                         let (first, last, join) = if left_start < right_end {
                             (
@@ -303,12 +322,13 @@ fn bounded_leaf_order(node: &Node, distances: &[f64], count: usize, limit: usize
         }
     }
     let mut traces = Vec::new();
-    let states = fill(node, distances, count, limit, &mut traces);
+    let states = fill(node, distance, count, limit, &mut traces);
     let mut result = Vec::with_capacity(count);
     trace(states[0].trace, false, count, &traces, &mut result);
     result
 }
 
+#[cfg(test)]
 fn condensed_distance(distances: &[f64], count: usize, one: usize, two: usize) -> f64 {
     distances[condensed_index(count, one, two)]
 }
@@ -324,10 +344,11 @@ mod tests {
 
     #[test]
     fn retains_ward_linkage_heights() {
-        let result = super::ward_ordering(&[1.0, 4.0, 4.0], 3);
+        let distances = [1.0, 4.0, 4.0];
+        let result = super::ward_ordering(3, |a, b| super::condensed_distance(&distances, 3, a, b));
         assert_eq!(result.merges, [[0, 1], [3, 2]]);
         assert!((result.heights[0] - 1.0).abs() < 1e-12);
-        assert!((result.heights[1] - 21.0_f64.sqrt()).abs() < 1e-12);
+        assert!((result.heights[1] - 21.0_f64.sqrt()).abs() < 1e-6);
     }
 
     #[test]

@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::layout::{LocusPlacement, auto_locus_layouts_with_progress};
+use crate::layout::{LocusPlacement, graph};
 use crate::{Analysis, FigureProgress, FigureStage, GeneRef, ValidationError};
 
 /// JSON object consumed by clustermap.js.
@@ -166,10 +166,12 @@ impl Analysis {
 
     pub(crate) fn arrange_plot_data(
         &self,
-        order: &[usize],
+        ordering: &crate::ClusterOrdering,
+        similarity: &crate::SimilarityMatrix,
         definitions: &[GeneGroupDefinition],
         progress: &mut impl FnMut(FigureProgress),
     ) -> PlotData {
+        let order = &ordering.order;
         let groups = build_plot_groups_with_progress(self, definitions, |completed, total| {
             progress(FigureProgress {
                 stage: FigureStage::Groups,
@@ -177,13 +179,19 @@ impl Analysis {
                 total,
             });
         });
-        let layouts = auto_locus_layouts_with_progress(self, order, |completed| {
-            progress(FigureProgress {
-                stage: FigureStage::Layout,
-                completed,
-                total: self.clusters.len(),
-            });
-        });
+        let layouts = graph::graph_layout(
+            self,
+            order,
+            similarity,
+            &ordering.merges,
+            &mut |completed| {
+                progress(FigureProgress {
+                    stage: FigureStage::Layout,
+                    completed,
+                    total: self.clusters.len(),
+                });
+            },
+        );
         self.plot_data_with_layout(order, groups, layouts)
     }
 

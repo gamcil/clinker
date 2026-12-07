@@ -18,14 +18,18 @@ pub struct AnalysisOptions {
     pub identity_cutoff: f32,
     /// Optional approximate candidate selection before alignment.
     pub prefilter: Option<KmerPrefilter>,
-    /// Approximate comparisons using 95%-identity protein representatives.
+    /// Approximate comparisons using protein representatives.
     pub cluster_similar: bool,
+    /// Minimum identity percentage for clustering similar proteins.
+    pub cluster_identity: u8,
 }
 
 #[derive(Debug, Error)]
 pub enum AnalysisOptionsError {
     #[error("identity cutoff must be between 0 and 1, got {0}")]
     IdentityCutoff(f32),
+    #[error("protein clustering identity must be between 1 and 100 percent, got {0}")]
+    ClusterIdentity(u8),
     #[error("prefilter requires k-mer size 1..=8 and a positive shared-word count")]
     Prefilter,
     #[error("too many distinct protein sequences")]
@@ -38,6 +42,9 @@ impl AnalysisOptions {
     pub fn validate(self) -> Result<(), AnalysisOptionsError> {
         if !self.identity_cutoff.is_finite() || !(0.0..=1.0).contains(&self.identity_cutoff) {
             return Err(AnalysisOptionsError::IdentityCutoff(self.identity_cutoff));
+        }
+        if !(1..=100).contains(&self.cluster_identity) {
+            return Err(AnalysisOptionsError::ClusterIdentity(self.cluster_identity));
         }
         if let Some(filter) = self.prefilter
             && (!(1..=8).contains(&filter.kmer_size) || filter.min_shared_kmers == 0)
@@ -61,6 +68,7 @@ impl Default for AnalysisOptions {
             identity_cutoff: 0.30,
             prefilter: None,
             cluster_similar: false,
+            cluster_identity: 95,
         }
     }
 }
@@ -210,6 +218,7 @@ impl ProteinBatchAligner {
             identity_cutoff,
             prefilter: None,
             cluster_similar: false,
+            cluster_identity: 95,
         }
         .validate()?;
         let mut result = ProteinBatchResult::default();
@@ -225,6 +234,15 @@ impl ProteinBatchAligner {
                 continue;
             };
             if !can_reach_identity(query.len(), target.len(), identity_cutoff) {
+                continue;
+            }
+            if !query.is_empty() && query == target {
+                result.matches.push(ProteinTileMatch {
+                    query_index: pair.query_index,
+                    target_index: pair.target_index,
+                    identity: 1.0,
+                    similarity: 1.0,
+                });
                 continue;
             }
             if self.aligner.is_none()
@@ -263,12 +281,12 @@ pub struct SequenceMemberships {
     genes: Vec<GeneRef>,
 }
 
+type MembershipColumns = (Vec<u32>, Vec<u32>, Vec<u32>);
+type OrderedLinkEntry = Reverse<(usize, GeneRef, GeneRef, usize, usize)>;
+
 impl SequenceMemberships {
     /// Encode gene references in original cluster/locus/gene order.
-    pub fn to_columns(
-        &self,
-        clusters: &[Cluster],
-    ) -> Result<(Vec<u32>, Vec<u32>, Vec<u32>), &'static str> {
+    pub fn to_columns(&self, clusters: &[Cluster]) -> Result<MembershipColumns, &'static str> {
         let mut positions = HashMap::new();
         let mut ranks = Vec::new();
         for (cluster, c) in clusters.iter().enumerate() {
@@ -640,7 +658,7 @@ pub struct OrderedSequenceLinks<'a> {
     matches: &'a SequenceMatches,
     adjacency: Vec<Vec<usize>>,
     clusters: std::vec::IntoIter<Vec<(GeneRef, usize)>>,
-    heap: BinaryHeap<Reverse<(usize, GeneRef, GeneRef, usize, usize)>>,
+    heap: BinaryHeap<OrderedLinkEntry>,
     first_new_cluster: usize,
 }
 
@@ -786,7 +804,12 @@ impl Alignment {
         }
         let distinct_proteins = proteins.len();
         let (proteins, members, clustering_alignments) = if options.cluster_similar {
-            crate::protein_clusters::cluster(proteins, members, clustering_progress)
+            crate::protein_clusters::cluster(
+                proteins,
+                members,
+                options.cluster_identity as f32 / 100.0,
+                clustering_progress,
+            )
         } else {
             (proteins, members, 0)
         };
@@ -1119,9 +1142,22 @@ mod tests {
                     |_| {},
                 )
                 .unwrap();
-            assert_eq!(result.aligned_pairs, 1);
+            assert_eq!(result.aligned_pairs, 0);
             assert_eq!(result.matches[0].identity, 1.0);
         }
+        let result = aligner
+            .analyse_pairs(
+                &[b"MST"],
+                &[b"MSA"],
+                [ProteinPair {
+                    query_index: 0,
+                    target_index: 0,
+                }],
+                0.3,
+                |_| {},
+            )
+            .unwrap();
+        assert_eq!(result.aligned_pairs, 1);
         let mut progress = Vec::new();
         let result = aligner
             .analyse_pairs(
