@@ -60,8 +60,8 @@ test('parallel batches keep GFF and FASTA together across input positions', { ti
   const { page, url } = await openApp(t);
   await page.goto(url);
   const genbank = await readFile(resolve(root, 'examples/A. versicolor CBS 583.65.gbk'));
-  const gff = await readFile(resolve(root, '../../crates/clinker-core/tests/fixtures/features.gff3'));
-  const fasta = await readFile(resolve(root, '../../crates/clinker-core/tests/fixtures/features.fna'));
+  const gff = await readFile(new URL('../../../crates/clinker-core/tests/fixtures/features.gff3', import.meta.url));
+  const fasta = await readFile(new URL('../../../crates/clinker-core/tests/fixtures/features.fna', import.meta.url));
   const files = Array.from({ length: 34 }, (_, i) => ({ name: `cluster-${String(i).padStart(2, '0')}.gbk`, mimeType: 'text/plain', buffer: genbank }));
   files.splice(2, 0, { name: 'paired.fna', mimeType: 'text/plain', buffer: fasta });
   files.splice(25, 0, { name: 'paired.gff3', mimeType: 'text/plain', buffer: gff });
