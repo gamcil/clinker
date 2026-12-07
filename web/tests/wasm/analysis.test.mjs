@@ -54,6 +54,13 @@ test('optional protein clustering combines near-identical sequences and records 
   assert.equal(result.analysisSession.alignment.cluster_similar, true);
   assert.equal(expandedLinks(result.analysisSession).length, 1);
   assert.doesNotThrow(() => open_session(jsonSession(result.analysisSession)));
+  const stricter = { ...options, clusterIdentity: 99 };
+  const parsed99 = parse([genbank('a.gbk', a), genbank('b.gbk', b)], stricter);
+  assert.equal(parsed99.alignmentCounts.representatives, 2);
+  const result99 = post_process_columns(parsed99.layout, parsed99.proteins,
+    { query: [], target: [], identity: [], similarity: [] }, parsed99.members, [], stricter, true, () => {});
+  assert.equal(result99.analysisSession.alignment.cluster_identity, 99);
+  assert.doesNotThrow(() => open_session(jsonSession(result99.analysisSession)));
 });
 
 test('clustering reports incremental progress and final counts before filtering', () => {
@@ -220,7 +227,7 @@ test('post-processing retains a renderer dendrogram only when similarity orderin
 });
 
 
-test('alignment workers reuse buffers for successive Cartesian and selected batches', () => {
+test('alignment workers preserve identical matches in Cartesian and selected batches', () => {
   const worker = new AlignmentWorker();
   try {
     assert.throws(() => worker.analyse_batch([], { kind: 'selected', pairs: { start: 0, end: 0 } }, [], NaN, () => {}), /identity cutoff/);
@@ -230,7 +237,7 @@ test('alignment workers reuse buffers for successive Cartesian and selected batc
       const tile = worker.analyse_batch([protein, target], { kind: 'cartesian', query: { start: 0, end: 1 }, target: { start: 1, end: 2 } }, [], 0.3, () => {});
       const pairs = worker.analyse_batch([protein, target], { kind: 'selected', pairs: { start: 0, end: 1 } }, [{ queryIndex: 0, targetIndex: 1 }], 0.3, () => {});
       assert.deepEqual(pairs, tile);
-      assert.equal(tile.alignmentCount, 1);
+      assert.equal(tile.alignmentCount, 0);
       assert.equal(tile.links.query.length, 1);
       assert.equal(tile.links.identity[0], 1);
     }

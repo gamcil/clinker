@@ -1,6 +1,6 @@
 export async function downloadProjectStream(stream) {
   if (!navigator.serviceWorker || !globalThis.isSecureContext) return false;
-  const workerUrl = new URL('../project-download-worker.js?v=88ee548c2bc7e4fe', import.meta.url);
+  const workerUrl = new URL('../project-download-worker.js?v=76de0699fcae2e16', import.meta.url);
   await navigator.serviceWorker.register(workerUrl, { scope: '../' });
   await navigator.serviceWorker.ready;
   if (!navigator.serviceWorker.controller || navigator.serviceWorker.controller.scriptURL !== workerUrl.href) {
@@ -27,10 +27,12 @@ export async function downloadProjectStream(stream) {
   const id = crypto.randomUUID();
   const reader = stream.getReader();
   let finish, fail;
+  let started = false;
   const completed = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
   const timer = setTimeout(() => fail(new Error('Project download did not start')), 30000);
   const start = event => {
     if (event.data?.type !== 'start-project-download' || event.data.id !== id || !event.ports[0]) return;
+    started = true;
     clearTimeout(timer);
     navigator.serviceWorker.removeEventListener('message', start);
     const port = event.ports[0];
@@ -63,7 +65,21 @@ export async function downloadProjectStream(stream) {
   frame.src = url.href;
   frame.addEventListener('load', () => {
     try {
-      if (frame.contentWindow.location.pathname === url.pathname) fail(new Error('The browser did not route the project download through the service worker'));
+      if (!started && frame.contentWindow.location.pathname === url.pathname) {
+        const message = frame.contentDocument?.body?.textContent?.trim();
+        if (message === 'The project page is no longer open.') {
+          fail(new Error(message));
+          return;
+        }
+        // Firefox can bypass a newly installed worker for iframe navigations.
+        // A separate top-level navigation avoids that iframe-specific failure.
+        const link = document.createElement('a');
+        link.href = url.href;
+        link.download = 'clinker-project.clinker';
+        document.body.append(link);
+        link.click();
+        link.remove();
+      }
     } catch { /* Download response is not accessible as a document. */ }
   });
   document.body.append(frame);

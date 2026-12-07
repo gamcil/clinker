@@ -42,8 +42,10 @@ for (const prefilter of [true, false]) {
       resolve(root, 'examples/P. vexata CBS 129021.gbk'),
     ]);
     await page.waitForFunction(() => !document.querySelector('#analyse').disabled);
-    await page.locator('.run-other-settings summary').click();
+    assert.equal(await page.locator('#cluster-identity').isDisabled(), true);
     await page.locator('#cluster-similar').check();
+    assert.equal(await page.locator('#cluster-identity').isEnabled(), true);
+    await page.locator('#cluster-identity').fill('99');
     if (!prefilter) await page.locator('#prefilter').uncheck();
     await page.locator('#analyse').click();
     if (prefilter) {
@@ -63,6 +65,6 @@ for (const prefilter of [true, false]) {
     assert.match(await clustering.locator('.step-result').textContent(), /proteins into .* representatives/);
     const filtering = page.locator('[data-run-step="prefilter"]');
     assert.equal(await filtering.getAttribute('hidden') !== null, !prefilter);
-    if (prefilter) assert.match(await filtering.locator('.step-result').textContent(), /Filtered out .* distinct representative pairs; selected .* directed comparisons/);
+    if (prefilter) assert.match(await filtering.locator('.step-result').textContent(), /Filtered out .* distinct representative pairs; retained/);
   });
 }

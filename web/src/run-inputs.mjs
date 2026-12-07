@@ -16,6 +16,7 @@ export function mountRunInputs(container, { onChange, onInputsChanged, onError }
   const prefilterInput = container.querySelector("#prefilter");
   const prefilterOptions = container.querySelector("#prefilter-options");
   const clusterSimilarInput = container.querySelector("#cluster-similar");
+  const clusterIdentityInput = container.querySelector("#cluster-identity");
   const noAlignInput = container.querySelector("#no-align");
   const fileOrderInput = container.querySelector("#file-order");
   const kmerSizeInput = container.querySelector("#kmer-size");
@@ -38,6 +39,7 @@ export function mountRunInputs(container, { onChange, onInputsChanged, onError }
   function syncPrefilterControls() {
     prefilterInput.disabled = noAlignInput.disabled || noAlignInput.checked;
     clusterSimilarInput.disabled = noAlignInput.disabled || noAlignInput.checked;
+    clusterIdentityInput.disabled = clusterSimilarInput.disabled || !clusterSimilarInput.checked;
     fileOrderInput.disabled = noAlignInput.disabled || noAlignInput.checked;
     const prefilterDisabled = prefilterInput.disabled || !prefilterInput.checked;
     kmerSizeInput.disabled = prefilterDisabled;
@@ -359,6 +361,7 @@ export function mountRunInputs(container, { onChange, onInputsChanged, onError }
   }
 
   prefilterInput.addEventListener("change", syncPrefilterControls);
+  clusterSimilarInput.addEventListener("change", syncPrefilterControls);
   noAlignInput.addEventListener("change", syncPrefilterControls);
   separateRecordsInput.addEventListener("change", onInputsChanged);
   filesInput.addEventListener("change", () => {
@@ -453,6 +456,11 @@ export function mountRunInputs(container, { onChange, onInputsChanged, onError }
       throw new Error("Minimum protein identity must be a percentage between 0 and 100.");
     }
     const enabled = prefilterInput.checked && !noAlignInput.checked;
+    const clusterSimilar = clusterSimilarInput.checked && !noAlignInput.checked;
+    const clusterIdentity = Number(clusterIdentityInput.value);
+    if (clusterSimilar && (!Number.isInteger(clusterIdentity) || clusterIdentity < 1 || clusterIdentity > 100)) {
+      throw new Error("Clustering identity must be a whole percentage between 1 and 100.");
+    }
     const kmerSize = Number(kmerSizeInput.value);
     const minSharedKmers = Number(minSharedKmersInput.value);
     if (enabled && (!Number.isInteger(kmerSize) || kmerSize < 1 || kmerSize > 8)) {
@@ -474,7 +482,7 @@ export function mountRunInputs(container, { onChange, onInputsChanged, onError }
       }
     }
     const settings = {
-      enabled, noAlign: noAlignInput.checked, clusterSimilar: clusterSimilarInput.checked && !noAlignInput.checked, kmerSize, minSharedKmers, identityCutoff,
+      enabled, noAlign: noAlignInput.checked, clusterSimilar, clusterIdentity: clusterSimilar ? clusterIdentity : 95, kmerSize, minSharedKmers, identityCutoff,
       genbank: { ranges, asSeparateClusters: separateRecordsInput.checked, setOrigin: !keepOriginInput.checked },
     };
     const useFileOrder = settings.noAlign || fileOrderInput.checked;

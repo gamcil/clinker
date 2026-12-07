@@ -1069,6 +1069,19 @@ html,
   min-height: 0;
   padding: 0;
 }
+:where(.clinker-app) .cluster-option-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+:where(.clinker-app) .cluster-threshold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+:where(.clinker-app) .cluster-threshold input { width: 64px; }
+:where(.clinker-app) .cluster-threshold:has(input:disabled) { color: var(--app-disabled-text); }
 :where(.clinker-app) .setting-help { margin: 0; }
 :where(.clinker-app) .prefilter-option .setting-help { margin-left: 24px; }
 

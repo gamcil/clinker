@@ -1,5 +1,5 @@
 import { mountRunInputs } from "./run-inputs.mjs";
-import { parseInputFiles, postProcess, openAnalysisProject } from "./analysis.mjs";
+import { parseInputFiles, postProcess, openAnalysisProject, scoreAnalysisProject } from "./analysis.mjs";
 import { takeFactorisedMatches } from "./viewer/compact-links.mjs";
 import { analyseTilesInWorkerPool } from "./alignment.mjs";
 import { archiveMarker } from "./viewer/project.mjs";
@@ -47,6 +47,8 @@ const plotStage = document.querySelector(".plot-stage");
 const viewer = createViewer({ plot: plotElement, stage: plotStage, editor: plotEditor, appearance: readThemePreference() });
 const tour = mountTour({ viewer, onError: setPlotStatus });
 let latestSimilarity = null;
+let similaritySource = null;
+let similarityPending = false;
 let activeWorkflow = null;
 let treeImport = null;
 const runInputs = mountRunInputs(runPanel, {
@@ -68,7 +70,7 @@ function syncControls() {
   runInputs.setDisabled(busy);
   analyseButton.disabled = busy || !runInputs.ready || !(treeImport?.runReady() ?? true);
   for (const button of [exampleButton, loadClinkerFileButton, openProjectStartButton, newRunButton]) button.disabled = busy;
-  matrixButton.disabled = busy || !hasPlot || !latestSimilarity;
+  matrixButton.disabled = busy || similarityPending || !hasPlot || (!latestSimilarity && !similaritySource);
   svgButton.disabled = busy || !hasPlot;
   projectButton.disabled = busy || !hasPlot || !viewer.analysis;
   editPlotButton.disabled = busy || !hasPlot;
@@ -177,7 +179,26 @@ function setContextStatus(message, options = {}) {
 mountViewerControls({
   viewer, editor: plotEditor,
   getTrees: () => treeImport.projectTrees(),
-  getSimilarity: () => latestSimilarity,
+  getSimilarity: async () => {
+    if (latestSimilarity || !similaritySource) return latestSimilarity;
+    const source = similaritySource;
+    const chart = viewer.chart;
+    const workflow = new Workflow();
+    similarityPending = true;
+    syncControls();
+    setPlotStatus("Calculating similarity scores for export…");
+    try {
+      const result = await scoreAnalysisProject(source, workflow);
+      if (source !== similaritySource || chart !== viewer.chart) return null;
+      latestSimilarity = result.similarityMatrix;
+      setPlotStatus("Similarity scores ready.");
+      return latestSimilarity;
+    } finally {
+      workflow.dispose();
+      similarityPending = false;
+      syncControls();
+    }
+  },
   onEditorOpen: closeRunPanel,
   onError: setContextStatus,
 });
@@ -251,10 +272,6 @@ function mountImportedPlot(saved) {
   viewer.closeEditor();
 }
 
-function retainAnalysisResult(result) {
-  latestSimilarity = result.similarityMatrix;
-}
-
 loadClinkerFileButton.addEventListener("click", () => clinkerFileInput.click());
 openProjectStartButton.addEventListener("click", () => clinkerFileInput.click());
 clinkerFileInput.addEventListener("change", () => {
@@ -263,14 +280,19 @@ clinkerFileInput.addEventListener("change", () => {
   if (!file) return;
   runWorkflow(async workflow => {
     setRunStatus("Opening project…");
-    const { saved, analysis: analysisResult, archiveBase } = await openAnalysisProject(file, workflow, ({ stage }) => {
-      setRunStatus(stage === 'scoring' ? 'Restoring analysis…' : 'Reading project…');
+    const { saved, archiveBase } = await openAnalysisProject(file, workflow, ({ stage }) => {
+      setRunStatus(stage === 'validating' ? 'Validating analysis…' : 'Reading project…');
     });
     if (archiveBase) Object.defineProperty(saved, archiveMarker, { value: archiveBase });
     workflow.throwIfCancelled();
+    setRunStatus("Rendering figure…");
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    workflow.throwIfCancelled();
     mountImportedPlot(saved);
     treeImport.restoreTrees(saved);
-    retainAnalysisResult(analysisResult);
+    await workflow.wait(viewer.chart.whenReady());
+    latestSimilarity = null;
+    similaritySource = file;
     setPlotStatus("Loaded clinker project with its analysis data.");
     return true;
   }, "Could not open project");
@@ -330,7 +352,7 @@ async function analyseFiles(files, workflow) {
   if (settings.clusterSimilar) setRunStep("clustering", "complete",
     `Clustered ${parsed.alignmentCounts.distinctProteins.toLocaleString()} proteins into ${parsed.alignmentCounts.representatives.toLocaleString()} representatives.`);
   if (settings.enabled) setRunStep("prefilter", "complete", settings.clusterSimilar
-    ? `Filtered out ${(parsed.alignmentCounts.filterPossiblePairs - parsed.alignmentCounts.filterCandidatePairs).toLocaleString()} of ${parsed.alignmentCounts.filterPossiblePairs.toLocaleString()} distinct representative pairs; selected ${parsed.candidatePairs.query.length.toLocaleString()} directed comparisons (self-comparisons may be included).`
+    ? `Filtered out ${(parsed.alignmentCounts.filterPossiblePairs - parsed.alignmentCounts.filterCandidatePairs).toLocaleString()} of ${parsed.alignmentCounts.filterPossiblePairs.toLocaleString()} distinct representative pairs; retained ${parsed.alignmentCounts.filterCandidatePairs.toLocaleString()}.`
     : prefilterResult(plannedAlignments, possibleAlignments));
   setRunStep("align", "active", "Aligning genes… 0%", { progress: 0 });
   const alignmentResult = settings.noAlign
@@ -434,9 +456,11 @@ async function analyseFiles(files, workflow) {
   plotData.links = compactLinks;
   viewer.mount(plotData, { analysis: result.analysisSession, base: compactLinks });
   latestSimilarity = result.similarityMatrix;
+  similaritySource = null;
   treeImport.bind();
   treeImport.setDendrogram(result.clusteringDendrogram);
   viewer.refreshEditor();
+  await workflow.wait(viewer.chart.whenReady());
   setRunStep(
     "layout",
     "complete",

@@ -114,10 +114,11 @@ export function mountViewerControls({ viewer, editor, getTrees, getSimilarity, o
       else { onEditorOpen(); viewer.openEditor(); }
     });
     syncEditorToggle();
-  document.querySelector("#download-matrix").addEventListener("click", () => {
-    const latestSimilarity = getSimilarity();
-    if (!latestSimilarity) return;
+  document.querySelector("#download-matrix").addEventListener("click", async () => {
+    document.querySelector("#file-menu").open = false;
     try {
+      const latestSimilarity = await getSimilarity();
+      if (!latestSimilarity) return;
       downloadText("clinker-cluster-similarity.csv", similarityCsv(latestSimilarity, { data: viewer.chart.data(), state: viewer.chart.state() }), "text/csv;charset=utf-8");
     } catch (error) {
       onError(`CSV export failed: ${error.message || String(error)}`, { tone: "error" });

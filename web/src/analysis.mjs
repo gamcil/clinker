@@ -1,5 +1,6 @@
 import { isFastaFile, isGffFile, fileStem } from "./input-files.mjs";
 const WORKER_URL = new URL("./worker.js", import.meta.url);
+const PARSE_BATCH_SIZE = 16;
 
 export function parseInputFiles(
   files,
@@ -16,7 +17,7 @@ export function parseInputFiles(
   });
   for (const file of files.filter(isFastaFile)) if (!paired.has(file)) units.push([file]);
   const batches = [];
-  for (let index = 0; index < units.length; index += 16) batches.push(units.slice(index, index + 16).flat());
+  for (let index = 0; index < units.length; index += PARSE_BATCH_SIZE) batches.push(units.slice(index, index + PARSE_BATCH_SIZE).flat());
   const coordinator = workflow.worker(WORKER_URL);
   const workers = [coordinator];
   const results = new Array(batches.length);
@@ -86,6 +87,10 @@ export function parseInputFiles(
 
 export function openAnalysisProject(file, workflow, onProgress) {
   return workflow.request(WORKER_URL, { type: "open-session", file }, onProgress);
+}
+
+export function scoreAnalysisProject(file, workflow) {
+  return workflow.request(WORKER_URL, { type: "score-session", file });
 }
 
 export function postProcess({ links, ...options }, onProgress, workflow) {

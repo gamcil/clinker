@@ -2,6 +2,7 @@ import init, {
   AlignmentWorker,
   BrowserFileParser,
   open_session,
+  validate_session,
   post_process,
 } from "./pkg/clinker_wasm.js";
 
@@ -116,14 +117,18 @@ self.onmessage = async ({ data }) => {
       const { parseProjectFile, archiveMarker } = await import('./viewer/project.mjs');
       self.postMessage({ type: "post-process-progress", stage: "reading" });
       const saved = await parseProjectFile(data.file);
-      self.postMessage({ type: "post-process-progress", stage: "scoring" });
-      const result = open_session(saved.analysis);
+      self.postMessage({ type: "post-process-progress", stage: "validating" });
+      validate_session(saved.analysis);
       const archiveBase = saved[archiveMarker] || null;
       const links = saved.analysis.analysis.links;
       const transfer = Object.values(links)
         .filter(ArrayBuffer.isView).map(column => column.buffer);
-      transfer.push(result.similarityMatrix.queryCoverage.buffer, result.similarityMatrix.targetCoverage.buffer);
-      self.postMessage({ type: "post-process", result: { saved, analysis: result, archiveBase } }, [...new Set(transfer)]);
+      self.postMessage({ type: "post-process", result: { saved, archiveBase } }, [...new Set(transfer)]);
+    } else if (data.type === "score-session") {
+      const { parseProjectFile } = await import('./viewer/project.mjs');
+      const saved = await parseProjectFile(data.file);
+      const result = open_session(saved.analysis);
+      self.postMessage({ type: "post-process", result }, [result.similarityMatrix.queryCoverage.buffer, result.similarityMatrix.targetCoverage.buffer]);
     } else {
       throw new Error("Unsupported worker request. Reload the page and try again.");
     }

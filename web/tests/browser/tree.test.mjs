@@ -183,7 +183,8 @@ test('tree import, matching and edited project round-trips preserve the working 
   assert.equal(imported.data.tree.nodes[1].support.value, 95);
   assert.equal(await page.locator('.phylogenetic-tree .tree-support').count(), 3);
 
-  await page.locator('circle.tree-node').first().dispatchEvent('click');
+  await page.locator('circle.tree-node').first().hover();
+  await page.getByRole('button', { name: 'Rotate branches' }).click();
   const rotated = await snapshot();
   assert.deepEqual(rotated.data.tree.nodes[0].children, [...imported.data.tree.nodes[0].children].reverse());
   assert.equal(await page.evaluate(() => document.querySelector('#plot-editor').chart.canUndo()), true);

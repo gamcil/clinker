@@ -1,6 +1,6 @@
-import { driver } from '../vendor/driver/driver.js.mjs?v=88ee548c2bc7e4fe';
-import { rangeShortcutKeys, formatShortcutKeys } from './shortcuts.mjs?v=88ee548c2bc7e4fe';
-import { mountPlotSelectionToolbar } from '../vendor/clustermap/editor.mjs?v=88ee548c2bc7e4fe';
+import { driver } from '../vendor/driver/driver.js.mjs?v=76de0699fcae2e16';
+import { rangeShortcutKeys, formatShortcutKeys } from './shortcuts.mjs?v=76de0699fcae2e16';
+import { mountPlotSelectionToolbar } from '../vendor/clustermap/editor.mjs?v=76de0699fcae2e16';
 
 const seenKey = 'clinker-tour-seen';
 
@@ -178,7 +178,7 @@ export function mountTour({ viewer, onError }) {
         const ids = chart.visibleData().clusters.map(cluster => cluster.uid);
         return targetRegion({ clusterLabels: ids, clusterLocusLabels: ids }, 'labels', { matchLociHeight: true });
       }, allowPageInteraction: true, allowedElements: plotControls, onHighlightStarted: clearLocusTarget, popover: { popoverClass: 'tour-plot-popover', title: 'Arrange clusters', description: 'Drag a cluster label to reorder its row. Shift-click labels to select clusters and use the toolbar for batch actions.' } },
-      { element: () => targetRegion({ tree: true, treeScaleBar: true }, 'tree', { matchLociHeight: true }), allowPageInteraction: true, allowedElements: plotControls, popover: { popoverClass: 'tour-plot-popover', title: 'Tree actions', description: 'Click a tree node to rotate branches, or right-click it for more actions. Choose a tree or similarity dendrogram under Row order.' } },
+      { element: () => targetRegion({ tree: true, treeScaleBar: true }, 'tree', { matchLociHeight: true }), allowPageInteraction: true, allowedElements: plotControls, popover: { popoverClass: 'tour-plot-popover', title: 'Tree actions', description: 'Hover over a tree node to rotate its branches or collapse rows, or right-click it for more actions. Choose a tree or similarity dendrogram under Row order.' } },
       { element: () => targetRegion({ legend: true }, 'legend'), allowPageInteraction: true, allowedElements: plotControls, popover: { popoverClass: 'tour-plot-popover', title: 'Legend', description: 'Click a group name or colour to edit it. Right-click for more group actions.' } },
     ];
     driver({ showProgress: true, allowClose: true, overlayOpacity: 0.15, steps, onPopoverPositioned: positionPlotPopover, onDestroyed: () => {

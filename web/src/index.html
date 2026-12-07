@@ -103,6 +103,19 @@
                   </label>
                   <p id="prefilter-help" class="setting-help app-note">Skips unlikely protein matches; some matches may be missed.</p>
                 </div>
+                <div class="prefilter-option">
+                  <div class="cluster-option-row">
+                    <label class="setting-check" for="cluster-similar">
+                      <input id="cluster-similar" type="checkbox" class="app-field" aria-describedby="cluster-help">
+                      <span>Cluster similar proteins at</span>
+                    </label>
+                    <span class="cluster-threshold">
+                      <input id="cluster-identity" class="app-field compact-control" type="number" min="1" max="100" step="1" value="95" aria-label="Clustering identity (%)" aria-describedby="cluster-help">
+                      <span>% identity</span>
+                    </span>
+                  </div>
+                  <p id="cluster-help" class="setting-help app-note">Uses representative proteins to speed up analysis; link scores are approximate.</p>
+                </div>
               </div>
               <details class="run-other-settings">
                 <summary class="app-disclosure">Other settings</summary>
@@ -111,10 +124,6 @@
                     <label class="setting-check">
                       <input id="no-align" type="checkbox" class="app-field">
                       <span>Plot annotations without protein alignment</span>
-                    </label>
-                    <label class="setting-check">
-                      <input id="cluster-similar" type="checkbox" class="app-field">
-                      <span>Cluster similar proteins at 95% identity (experimental; link scores approximate)</span>
                     </label>
                     <label class="setting-check">
                       <input id="file-order" type="checkbox" class="app-field">

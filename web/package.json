@@ -12,7 +12,7 @@
     "build:viewer": "node scripts/build-viewer.mjs"
   },
   "dependencies": {
-    "clustermap.js": "https://codeload.github.com/gamcil/clustermap.js/tar.gz/cfb883145f0e6c932e0989e587f3f145f67e3442",
+    "clustermap.js": "https://codeload.github.com/gamcil/clustermap.js/tar.gz/c7595230d44189505ee872dca7eacd409bf0f3e0",
     "d3": "7.9.0",
     "driver.js": "1.14.0",
     "fflate": "0.8.2"

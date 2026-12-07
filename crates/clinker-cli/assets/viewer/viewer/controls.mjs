@@ -1,5 +1,5 @@
-import { similarityCsv, downloadText } from './project.mjs?v=88ee548c2bc7e4fe';
-import { downloadProjectStream } from './project-download.mjs?v=88ee548c2bc7e4fe';
+import { similarityCsv, downloadText } from './project.mjs?v=76de0699fcae2e16';
+import { downloadProjectStream } from './project-download.mjs?v=76de0699fcae2e16';
 
 const themePreferenceKey = 'clinker-interface-theme';
 export function readThemePreference() {
@@ -114,10 +114,11 @@ export function mountViewerControls({ viewer, editor, getTrees, getSimilarity, o
       else { onEditorOpen(); viewer.openEditor(); }
     });
     syncEditorToggle();
-  document.querySelector("#download-matrix").addEventListener("click", () => {
-    const latestSimilarity = getSimilarity();
-    if (!latestSimilarity) return;
+  document.querySelector("#download-matrix").addEventListener("click", async () => {
+    document.querySelector("#file-menu").open = false;
     try {
+      const latestSimilarity = await getSimilarity();
+      if (!latestSimilarity) return;
       downloadText("clinker-cluster-similarity.csv", similarityCsv(latestSimilarity, { data: viewer.chart.data(), state: viewer.chart.state() }), "text/csv;charset=utf-8");
     } catch (error) {
       onError(`CSV export failed: ${error.message || String(error)}`, { tone: "error" });

@@ -569,6 +569,16 @@ function createActionRunner(report) {
   };
 }
 
+// Nested controls inherit public overrides and the enclosing editor's explicit
+// appearance. Each panel also works independently with complete system defaults.
+const editorThemeStyles = uiAppearanceStyles(":host") + `
+:host { background:var(--cm-surface,var(--_cm-surface)); }
+`;
+
+function applyEditorTheme(element, chart) {
+  applyUiAppearance(element, chart ? chart.uiAppearance() : "auto");
+}
+
 const [markup, css] = await Promise.all([
   "<input type=\"search\" part=\"input\">\n<button type=\"button\" part=\"clear\" aria-label=\"Clear search\" title=\"Clear search\" hidden>×</button>\n",
   ":host { position: relative; display: flex; flex: 1; min-width: 140px; color: inherit; font: inherit; }\n:host([hidden]), [hidden] { display: none !important; }\ninput {\n  width: 100%;\n  min-width: 0;\n  border-radius: var(--cm-control-radius,var(--_cm-control-radius, 6px));\n}\ninput[data-filled] { padding-inline-end: 30px; }\ninput::-webkit-search-cancel-button { appearance: none; }\nbutton {\n  position: absolute;\n  inset-inline-end: 4px;\n  top: 50%;\n  transform: translateY(-50%);\n  display: grid;\n  place-items: center;\n  width: 22px;\n  height: 22px;\n  min-height: 0;\n  padding: 0;\n  border: 0;\n  border-radius: var(--cm-control-radius,var(--_cm-control-radius, 6px));\n  background: transparent;\n  color: var(--cm-muted,var(--_cm-muted, #687586));\n  cursor: pointer;\n}\nbutton:hover { background: var(--cm-hover,var(--_cm-hover, #e3ecf8)); color: var(--cm-accent,var(--_cm-accent, #1677ff)); }\n",
@@ -620,4 +630,4 @@ function defineSearchField() {
   if (!customElements.get("clinker-search-field")) customElements.define("clinker-search-field", SearchField);
 }
 
-export { controlStyles as a, uiAppearanceStyles as b, createTemplate as c, updateSelectOptions as d, colourHex as e, defineSearchField as f, createActionRunner as g, applyUiAppearance as h, color as i, createControls as j, classifyControl as k, lightControlStyles as l, mountComponent as m, rgb as r, upgradeProperty as u };
+export { applyEditorTheme as a, controlStyles as b, createTemplate as c, uiAppearanceStyles as d, editorThemeStyles as e, updateSelectOptions as f, colourHex as g, defineSearchField as h, createActionRunner as i, color as j, createControls as k, lightControlStyles as l, mountComponent as m, classifyControl as n, rgb as r, upgradeProperty as u };
