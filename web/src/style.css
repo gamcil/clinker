@@ -675,21 +675,23 @@ html,
 :where(.clinker-app) .tree-matching-table tbody tr:last-child td { border-bottom: 0; }
 :where(.clinker-app) .tree-inline-label { display: none; }
 :where(.clinker-app) .run-tree-fields {
+  min-width: 0;
   margin: 16px 0 0;
   padding: 0;
+  border: 0;
 }
 :where(.clinker-app) .run-tree-fields .tree-inline-label { display: inline; flex-shrink: 0; font-weight: 600; }
 :where(.clinker-app) .tree-inline-label span { font-weight: 400; color: var(--app-muted); }
-:where(.clinker-app) .run-tree-fields .tree-file-picker { min-height: 36px; padding: 5px 8px; gap: 8px; font-size: .8rem; }
+:where(.clinker-app) .run-tree-fields .tree-file-picker { min-height: 36px; gap: 8px; font-size: .8rem; }
 :where(.clinker-app) .run-tree-fields .tree-matching { margin: 0; border-top: 1px solid var(--app-border); }
-:where(.clinker-app) .run-tree-fields .tree-matching summary { margin: 0; padding: 7px 8px; font-size: .8rem; }
+:where(.clinker-app) .run-tree-fields .tree-matching summary { margin: 0; padding: 7px 0; font-size: .8rem; }
 :where(.clinker-app) .run-tree-fields .tree-matching > .tree-import-note { display: none; }
 :where(.clinker-app) .run-tree-fields .tree-matching-table { border: 0; border-top: 1px solid var(--app-border); border-radius: 0; background: var(--app-surface); }
-:where(.clinker-app) .run-tree-fields .tree-options { margin: 0; padding: 7px 8px; font-size: .8rem; }
+:where(.clinker-app) .run-tree-fields .tree-options { margin: 0; padding: 7px 0; font-size: .8rem; }
 :where(.clinker-app) .run-tree-fields .tree-import-options { margin: 12px 0 4px; }
-:where(.clinker-app) .run-tree-fields .tree-import-status { margin: 0; padding: 7px 8px; font-size: .8rem; }
-:where(.clinker-app) .run-tree-fields .tree-root-metadata { margin: 8px; font-size: .8rem; }
-:where(.clinker-app) .run-tree-fields .tree-match-error:not(:empty) { padding: 0 8px; font-size: .8rem; }
+:where(.clinker-app) .run-tree-fields .tree-import-status { margin: 0; padding: 7px 0; font-size: .8rem; }
+:where(.clinker-app) .run-tree-fields .tree-root-metadata { margin: 8px 0; font-size: .8rem; }
+:where(.clinker-app) .run-tree-fields .tree-match-error:not(:empty) { padding: 0; font-size: .8rem; }
 
 /* Annotation import. */
 :where(.clinker-app) .annotation-table-scroll .app-field { min-width: 0; }
@@ -997,7 +999,7 @@ html,
   vertical-align: middle;
 }
 :where(.clinker-app) .file-drop-zone.has-files { display: flex; min-height: 0; padding: 10px; }
-:where(.clinker-app) .file-drop-zone.has-files :is(.file-drop-icon, .file-drop-title) { display: none; }
+:where(.clinker-app) .file-drop-zone.has-files :is(.file-drop-icon, .file-drop-title, .file-drop-formats) { display: none; }
 
 
 :where(.clinker-app) .file-input-label {
@@ -1156,7 +1158,7 @@ html,
 :where(.clinker-app) .run-actions {
   font-weight: 600;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
   gap: 8px;
   margin-top: 24px;
@@ -1273,7 +1275,6 @@ html,
   :where(.clinker-app) .compact-file-row > .app-note { grid-column: 1 / -1; }
 }
 @media (max-width: 480px) {
-  :where(.clinker-app) .run-actions .app-button.primary-action { grid-column: 1 / -1; }
   :where(.clinker-app) .run-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   :where(.clinker-app) .file-input-status li { grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; }
   :where(.clinker-app) .file-input-label { grid-column: 1 / -1; }
@@ -1281,3 +1282,18 @@ html,
   :where(.clinker-app) .file-input-actions { justify-self: end; }
   :where(.clinker-app) .file-input-state { max-width: 5rem; }
 }
+:where(.clinker-app) .organize-filter, :where(.clinker-app) .organize-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .5rem .75rem;
+}
+:where(.clinker-app) .organize-filter input { width: 5rem; }
+:where(.clinker-app) .organize-count { font-size: .85em; gap: .4rem; }
+:where(.clinker-app) .app-bar .organize-reset { width: auto; flex: none; padding: .2rem .45rem; border: 1px solid var(--app-border); border-radius: 4px; font-size: .85em; text-align: center; }
+:where(.clinker-app) .organize-collapse { padding: .5rem .75rem; }
+:where(.clinker-app) .organize-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+:where(.clinker-app) .organize-collapse label { display: flex; align-items: baseline; gap: .5rem; white-space: nowrap; }
+:where(.clinker-app) .organize-collapse output { color: var(--app-muted); font-size: .85em; }
+:where(.clinker-app) .organize-collapse input { width: 100%; }

@@ -56,15 +56,15 @@ for (const prefilter of [true, false]) {
       assert.match(progress.text, /distinct proteins/);
       const clustering = page.locator('[data-run-step="clustering"]');
       assert.equal(await clustering.getAttribute('data-state'), 'complete');
-      assert.match(await clustering.locator('.step-result').textContent(), /proteins into .* representatives/);
+      assert.match(await clustering.locator('.step-result').textContent(), /proteins → .* representatives/);
       await page.evaluate(() => window.releaseFilterEvents());
     }
     await page.waitForFunction(() => document.querySelector('#run-panel').hidden, {}, { timeout: 60000 });
     const clustering = page.locator('[data-run-step="clustering"]');
     assert.equal(await clustering.getAttribute('data-state'), 'complete');
-    assert.match(await clustering.locator('.step-result').textContent(), /proteins into .* representatives/);
+    assert.match(await clustering.locator('.step-result').textContent(), /proteins → .* representatives/);
     const filtering = page.locator('[data-run-step="prefilter"]');
     assert.equal(await filtering.getAttribute('hidden') !== null, !prefilter);
-    if (prefilter) assert.match(await filtering.locator('.step-result').textContent(), /Filtered out .* distinct representative pairs; retained/);
+    if (prefilter) assert.match(await filtering.locator('.step-result').textContent(), /representative pairs filtered · .* retained/);
   });
 }

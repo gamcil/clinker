@@ -162,24 +162,20 @@ export function mountTour({ viewer, onError }) {
       showingEditor = false;
     };
     const steps = [
-      ...(document.querySelector('#new-run')?.getClientRects().length ? [{ element: '#new-run', onHighlightStarted: () => { clearLocusTarget(); clearRegionTarget(); }, popover: { title: 'New run', description: 'Start a new comparison with your own files.' } }] : []),
-      { element: '#file-menu', onHighlightStarted: () => { clearLocusTarget(); clearRegionTarget(); }, popover: { title: 'Save and export', description: 'Save or open a project, or export your figure and similarity table.' } },
-      { element: '#add-data-menu', popover: { title: 'Add data', description: 'Import a tree or an annotation table to add to the figure.' } },
-      { element: '#plot-order', onHighlightStarted: () => { clearRegionTarget(); restoreEditor(); }, popover: { title: 'Row order', description: 'Switch between the default order and available trees or similarity dendrogram.' } },
-      { element: '#edit-plot', onHighlightStarted: restoreEditor, popover: { title: 'Figure editor', description: 'Use this button to open or close the figure editor.' } },
-      { element: () => showEditor('data'), popover: { title: 'Edit figure data', description: 'Browse genes, groups, links and annotations. Select rows to edit several items together.' } },
-      { element: () => showEditor('appearance'), popover: { title: 'Adjust appearance', description: 'Browse or search settings to change how the figure looks.' } },
-      { element: '#appearance-menu', onHighlightStarted: restoreEditor, popover: { title: 'Theme', description: 'Choose the interface theme without changing the figure colours.' } },
-      { element: '#plot-help', popover: { title: 'Help', description: 'Find shortcuts and reopen this tour here.' } },
-      { element: '#plot', allowPageInteraction: true, allowedElements: plotControls, onHighlightStarted: () => { clearLocusTarget(); clearRegionTarget(); restoreEditor(); }, popover: { popoverClass: 'tour-plot-popover', title: 'Navigate', description: 'Scroll or pinch to zoom. Drag empty space to pan; hold <kbd>Space</kbd> to pan over a Canvas/GPU figure.' } },
-      { element: targetLocus, allowPageInteraction: true, allowedElements: plotControls, popover: { popoverClass: 'tour-plot-popover', title: 'Select loci', description: `<kbd>Shift</kbd>-click a locus or gene to select or deselect it. From that locus, ${addKey} + <kbd>Shift</kbd>-click another to select the range; use ${removeKey} + <kbd>Shift</kbd>-click to deselect it.` } },
-      { element: targetLocus, allowPageInteraction: true, allowedElements: plotControls, popover: { popoverClass: 'tour-plot-popover', title: 'Arrange loci', description: 'Drag a locus to move it, drag an end to trim it, or double-click it to flip its orientation. Use the selection toolbar for batch actions.' } },
-      { element: () => {
-        const ids = chart.visibleData().clusters.map(cluster => cluster.uid);
-        return targetRegion({ clusterLabels: ids, clusterLocusLabels: ids }, 'labels', { matchLociHeight: true });
-      }, allowPageInteraction: true, allowedElements: plotControls, onHighlightStarted: clearLocusTarget, popover: { popoverClass: 'tour-plot-popover', title: 'Arrange clusters', description: 'Drag a cluster label to reorder its row. Shift-click labels to select clusters and use the toolbar for batch actions.' } },
-      { element: () => targetRegion({ tree: true, treeScaleBar: true }, 'tree', { matchLociHeight: true }), allowPageInteraction: true, allowedElements: plotControls, popover: { popoverClass: 'tour-plot-popover', title: 'Tree actions', description: 'Hover over a tree node to rotate its branches or collapse rows, or right-click it for more actions. Choose a tree or similarity dendrogram under Row order.' } },
-      { element: () => targetRegion({ legend: true }, 'legend'), allowPageInteraction: true, allowedElements: plotControls, popover: { popoverClass: 'tour-plot-popover', title: 'Legend', description: 'Click a group name or colour to edit it. Right-click for more group actions.' } },
+      { element: '#plot', allowPageInteraction: true, allowedElements: plotControls,
+        onHighlightStarted: () => { clearLocusTarget(); clearRegionTarget(); restoreEditor(); },
+        popover: { popoverClass: 'tour-plot-popover', title: 'Explore', description: 'Scroll or pinch to zoom. Drag empty space to pan.' } },
+      { element: targetLocus, allowPageInteraction: true, allowedElements: plotControls,
+        popover: { popoverClass: 'tour-plot-popover', title: 'Select and arrange', description: `<kbd>Shift</kbd>-click a locus to select it and see its actions. Drag to move it, or double-click to flip it. ${addKey} + <kbd>Shift</kbd>-click selects a range.` } },
+      { element: '#edit-plot', onHighlightStarted: () => { clearLocusTarget(); clearRegionTarget(); showEditor('data'); },
+        popover: { title: 'Figure editor', description: 'Open or close the editor here. Use Data to edit items and Appearance to style the figure.' } },
+      { element: '.figure-menus', onHighlightStarted: restoreEditor,
+        popover: { title: 'Add data and order', description: 'Import a tree or annotations under Add data. Choose a row order under Row order.' } },
+      { element: () => targetRegion({ tree: true, treeScaleBar: true }, 'tree', { matchLociHeight: true }),
+        allowPageInteraction: true, allowedElements: plotControls,
+        popover: { popoverClass: 'tour-plot-popover', title: 'Tree and legend', description: 'Hover over a tree node for actions, or right-click for more. Click a legend name or colour to edit a group.' } },
+      { element: '#file-menu', onHighlightStarted: () => { clearLocusTarget(); clearRegionTarget(); restoreEditor(); },
+        popover: { title: 'Save and export', description: 'Save a project to keep it editable, or export the figure as SVG.' } },
     ];
     driver({ showProgress: true, allowClose: true, overlayOpacity: 0.15, steps, onPopoverPositioned: positionPlotPopover, onDestroyed: () => {
       clearLocusTarget(); clearRegionTarget(); disposeToolbar(); chart.destroy(); exampleHost.remove();

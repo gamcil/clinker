@@ -35,11 +35,42 @@ test('project download retries without an iframe when Firefox bypasses the worke
       start(controller) { controller.enqueue(new Uint8Array([1, 2, 3])); controller.close(); },
     }));
   });
-  const download = await downloadPromise;
+  const download = await Promise.race([downloadPromise, completed.then(() => downloadPromise, error => { throw error; })]);
   assert.equal(await completed, true);
   assert.equal(download.suggestedFilename(), 'clinker-project.clinker');
   const chunks = [];
   for await (const chunk of await download.createReadStream()) chunks.push(chunk);
   assert.deepEqual(Buffer.concat(chunks), Buffer.from([1, 2, 3]));
   assert.equal(requests.filter(path => path.startsWith('/__clinker_project_download__/')).length, 1);
+});
+
+test('project download works under a deployed subdirectory', async t => {
+  const downloadModule = await readFile(`${source}/viewer/project-download.mjs`);
+  const worker = await readFile(`${source}/project-download-worker.js`);
+  const server = createServer((request, response) => {
+    if (request.url === '/clinker/') response.writeHead(200, { 'Content-Type': 'text/html' }).end('<!doctype html>');
+    else if (request.url === '/clinker/viewer/project-download.mjs') response.writeHead(200, { 'Content-Type': 'text/javascript' }).end(downloadModule);
+    else if (request.url === '/clinker/project-download-worker.js') response.writeHead(200, { 'Content-Type': 'text/javascript' }).end(worker);
+    else response.writeHead(404, { 'Content-Type': 'text/html' }).end('Not found');
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.closeAllConnections(); return new Promise(resolve => server.close(resolve)); });
+  const browser = await ({ chromium, firefox, webkit }[process.env.CLINKER_TEST_BROWSER || 'chromium']).launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const base = `http://127.0.0.1:${server.address().port}/clinker/`;
+  await page.goto(base);
+  const downloadPromise = page.waitForEvent('download');
+  const completed = page.evaluate(async () => {
+    const { downloadProjectStream } = await import('/clinker/viewer/project-download.mjs');
+    return downloadProjectStream(new ReadableStream({
+      start(controller) { controller.enqueue(new Uint8Array([1, 2, 3])); controller.close(); },
+    }));
+  });
+  const download = await Promise.race([downloadPromise, completed.then(() => downloadPromise, error => { throw error; })]);
+  assert.equal(await completed, true);
+  assert.equal(await page.evaluate(async () => (await navigator.serviceWorker.ready).scope), base);
+  const chunks = [];
+  for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+  assert.deepEqual(Buffer.concat(chunks), Buffer.from([1, 2, 3]));
 });

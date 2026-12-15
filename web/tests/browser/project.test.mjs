@@ -226,7 +226,7 @@ test('analysis, cancellation, failure recovery and project exports preserve the 
   async function checkRecovery() {
     await page.waitForFunction(() => !document.querySelector('.run-card').classList.contains('is-busy'));
     assert.equal(await page.evaluate(() => window.workerAudit.live.size), 0);
-    for (const id of ['#analyse', '#load-example', '#open-project-start', '#download-matrix', '#download-svg', '#download-project']) {
+    for (const id of ['#analyse', '#load-example', '#download-matrix', '#download-svg', '#download-project']) {
       assert.equal(await page.locator(id).isEnabled(), true, id);
     }
     const preserved = await page.evaluate(() => (() => { const chart = document.querySelector('#plot-editor').chart; const data = chart.data(); return { data: { ...data, links: [...data.links.values()] }, state: chart.state(), config: chart.config() }; })());
@@ -314,7 +314,20 @@ test('analysis, cancellation, failure recovery and project exports preserve the 
   await openProject(project);
   await page.waitForFunction(() => document.querySelector('#run-panel').hidden, {}, { timeout: 60000 });
   await page.reload();
-  await page.locator('#clinker-file').setInputFiles({ name: 'edited.clinker', mimeType: 'application/zip', buffer: Buffer.from(project) });
+  await page.locator('#files').setInputFiles([
+    { name: 'edited.clinker', mimeType: 'application/zip', buffer: Buffer.from(project) },
+    { name: 'input.gbk', mimeType: 'text/plain', buffer: Buffer.from('test') },
+  ]);
+  assert.match(await page.locator('#run-status').textContent(), /Choose one project or a set of input files/);
+  await page.locator('#files').setInputFiles({ name: 'edited.clinker', mimeType: 'application/zip', buffer: Buffer.from(project) });
+  await page.waitForFunction(() => document.querySelector('#plot-status').textContent.includes('Loaded clinker project'), {}, { timeout: 60000 });
+  await page.reload();
+  await page.locator('#file-drop-zone').evaluate((zone, encoded) => {
+    const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], 'edited.clinker', { type: 'application/zip' }));
+    zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+  }, Buffer.from(project).toString('base64'));
   await page.waitForFunction(() => document.querySelector('#plot-status').textContent.includes('Loaded clinker project'), {}, { timeout: 60000 });
   const reopened = await page.evaluate(() => (() => { const chart = document.querySelector('#plot-editor').chart; const data = chart.data(); return { data: { ...data, links: [...data.links.values()] }, state: chart.state(), config: chart.config() }; })());
   function assertRestored(actual, expected) {

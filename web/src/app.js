@@ -18,7 +18,6 @@ const matrixButton = document.querySelector("#download-matrix");
 const svgButton = document.querySelector("#download-svg");
 const projectButton = document.querySelector("#download-project");
 const loadClinkerFileButton = document.querySelector("#load-clinker-file");
-const openProjectStartButton = document.querySelector("#open-project-start");
 const plotActions = document.querySelector("#plot-actions");
 const clinkerFileInput = document.querySelector("#clinker-file");
 const plotEditor = document.querySelector("#plot-editor");
@@ -55,6 +54,7 @@ const runInputs = mountRunInputs(runPanel, {
   onChange: syncControls,
   onInputsChanged: () => treeImport?.inputsChanged(),
   onError: message => setRunStatus(message, { tone: "error" }),
+  onOpenProject: file => openProject(file),
 });
 const EXAMPLE_FILES = [
   "P. vexata CBS 129021.gbk",
@@ -69,7 +69,7 @@ function syncControls() {
   const hasPlot = Boolean(viewer.chart.data());
   runInputs.setDisabled(busy);
   analyseButton.disabled = busy || !runInputs.ready || !(treeImport?.runReady() ?? true);
-  for (const button of [exampleButton, loadClinkerFileButton, openProjectStartButton, newRunButton]) button.disabled = busy;
+  for (const button of [exampleButton, loadClinkerFileButton, newRunButton]) button.disabled = busy;
   matrixButton.disabled = busy || similarityPending || !hasPlot || (!latestSimilarity && !similaritySource);
   svgButton.disabled = busy || !hasPlot;
   projectButton.disabled = busy || !hasPlot || !viewer.analysis;
@@ -176,17 +176,14 @@ function setContextStatus(message, options = {}) {
   else setRunStatus(message, options);
 }
 
-mountViewerControls({
-  viewer, editor: plotEditor,
-  getTrees: () => treeImport.projectTrees(),
-  getSimilarity: async () => {
+const getSimilarity = async () => {
     if (latestSimilarity || !similaritySource) return latestSimilarity;
     const source = similaritySource;
     const chart = viewer.chart;
     const workflow = new Workflow();
     similarityPending = true;
     syncControls();
-    setPlotStatus("Calculating similarity scores for export…");
+    setPlotStatus("Calculating similarity scores…");
     try {
       const result = await scoreAnalysisProject(source, workflow);
       if (source !== similaritySource || chart !== viewer.chart) return null;
@@ -198,7 +195,12 @@ mountViewerControls({
       similarityPending = false;
       syncControls();
     }
-  },
+  };
+
+mountViewerControls({
+  viewer, editor: plotEditor,
+  getTrees: () => treeImport.projectTrees(),
+  getSimilarity,
   onEditorOpen: closeRunPanel,
   onError: setContextStatus,
 });
@@ -273,11 +275,13 @@ function mountImportedPlot(saved) {
 }
 
 loadClinkerFileButton.addEventListener("click", () => clinkerFileInput.click());
-openProjectStartButton.addEventListener("click", () => clinkerFileInput.click());
 clinkerFileInput.addEventListener("change", () => {
   const file = clinkerFileInput.files[0];
   clinkerFileInput.value = "";
-  if (!file) return;
+  if (file) openProject(file);
+});
+
+function openProject(file) {
   runWorkflow(async workflow => {
     setRunStatus("Opening project…");
     const { saved, archiveBase } = await openAnalysisProject(file, workflow, ({ stage }) => {
@@ -296,7 +300,7 @@ clinkerFileInput.addEventListener("change", () => {
     setPlotStatus("Loaded clinker project with its analysis data.");
     return true;
   }, "Could not open project");
-});
+}
 
 async function analyseFiles(files, workflow) {
   const runTree = treeImport.runTree();
@@ -323,7 +327,7 @@ async function analyseFiles(files, workflow) {
     },
     onClusteringProgress: ({ completed, total, representatives }) => {
       if (completed === total) {
-        setRunStep("clustering", "complete", `Clustered ${total.toLocaleString()} proteins into ${representatives.toLocaleString()} representatives.`);
+        setRunStep("clustering", "complete", `${total.toLocaleString()} proteins → ${representatives.toLocaleString()} representatives`);
       } else {
         setRunStep("clustering", "active", `Clustered ${completed.toLocaleString()} of ${total.toLocaleString()} distinct proteins…`, {
           progress: progressPercent(completed, total),
@@ -346,15 +350,15 @@ async function analyseFiles(files, workflow) {
   setRunStep(
     "parse",
     "complete",
-    `Parsed ${files.length} ${files.length === 1 ? "file" : "files"} · ${parsed.proteins.length.toLocaleString()} genes`,
+    `${files.length.toLocaleString()} ${files.length === 1 ? "file" : "files"} · ${parsed.proteins.length.toLocaleString()} genes`,
   );
   const { possiblePairs: possibleAlignments, plannedPairs: plannedAlignments } = parsed.alignmentCounts;
   if (settings.clusterSimilar) setRunStep("clustering", "complete",
-    `Clustered ${parsed.alignmentCounts.distinctProteins.toLocaleString()} proteins into ${parsed.alignmentCounts.representatives.toLocaleString()} representatives.`);
+    `${parsed.alignmentCounts.distinctProteins.toLocaleString()} proteins → ${parsed.alignmentCounts.representatives.toLocaleString()} representatives`);
   if (settings.enabled) setRunStep("prefilter", "complete", settings.clusterSimilar
-    ? `Filtered out ${(parsed.alignmentCounts.filterPossiblePairs - parsed.alignmentCounts.filterCandidatePairs).toLocaleString()} of ${parsed.alignmentCounts.filterPossiblePairs.toLocaleString()} distinct representative pairs; retained ${parsed.alignmentCounts.filterCandidatePairs.toLocaleString()}.`
+    ? `${(parsed.alignmentCounts.filterPossiblePairs - parsed.alignmentCounts.filterCandidatePairs).toLocaleString()} of ${parsed.alignmentCounts.filterPossiblePairs.toLocaleString()} representative pairs filtered · ${parsed.alignmentCounts.filterCandidatePairs.toLocaleString()} retained`
     : prefilterResult(plannedAlignments, possibleAlignments));
-  setRunStep("align", "active", "Aligning genes… 0%", { progress: 0 });
+  setRunStep("align", "active", "Aligning proteins… 0%", { progress: 0 });
   const alignmentResult = settings.noAlign
     ? { links: { query: new Uint32Array(), target: new Uint32Array(), identity: new Float32Array(), similarity: new Float32Array() }, alignmentCount: 0 }
     : await analyseTilesInWorkerPool(
@@ -363,7 +367,7 @@ async function analyseFiles(files, workflow) {
       parsed.wasmModule,
       (completedPairs, total) => {
         const progress = progressPercent(completedPairs, total);
-        setRunStep("align", "active", `Aligning genes… ${progress}%`, { progress });
+        setRunStep("align", "active", `Aligning proteins… ${progress}%`, { progress });
       },
       workflow,
     );
@@ -428,14 +432,13 @@ async function analyseFiles(files, workflow) {
     workflow,
   );
   workflow.throwIfCancelled();
-  const retainedLinkCount = result.retainedLinkCount;
   const plotData = result.plotData;
   if (resolvedRunTree) plotData.tree = bindInputTree(resolvedRunTree, plotData.clusters, settings.genbank.asSeparateClusters);
   const summary = `Analysis complete · ${plotData.clusters.length.toLocaleString()} clusters · ${result.retainedLinkCount.toLocaleString()} retained links${settings.clusterSimilar ? ' · approximate protein scores' : ''}`;
   setRunStep(
     "groups",
     "complete",
-    `Built ${plotData.groups.length.toLocaleString()} homology groups from ${retainedLinkCount.toLocaleString()} links`,
+    `Built ${plotData.groups.length.toLocaleString()} homology groups`,
   );
   const locusCount = plotData.clusters.reduce(
     (count, cluster) => count + cluster.loci.length,

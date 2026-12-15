@@ -1,5 +1,5 @@
-import { mountTreeInput } from './tree-input.mjs?v=76de0699fcae2e16';
-import { matchTreeLeaves, resolveTree, validateTree, identifyInputClusters } from './viewer/tree.mjs?v=76de0699fcae2e16';
+import { mountTreeInput } from './tree-input.mjs?v=5a2c707bed69b35e';
+import { matchTreeLeaves, resolveTree, validateTree, identifyInputClusters } from './viewer/tree.mjs?v=5a2c707bed69b35e';
 
 function frameTree(chart) {
   chart.fitFigure();
@@ -78,13 +78,18 @@ export function mountTreeImport({ button, getChart, getRunInputs, onRunChange = 
       activeSource = 'imported';
       boundChart = getChart();
       unsubscribe = boundChart.on('change', event => {
-        if (!['history.change', 'selection.change', 'loci.select', 'renderer.change'].includes(event.type)) revision++;
-        if (!replacingTree) syncOrder();
+        // Camera, selection, renderer and history notifications cannot change
+        // row order or tree compatibility. On large figures validating both
+        // trees and serializing chart state for each of them is expensive.
+        if (['data.apply', 'data.replace', 'tree.replace', 'state.change', 'state.replace', 'organization.change'].includes(event.type)) {
+          revision++;
+          if (!replacingTree) syncOrder();
+        }
       });
     }
     syncOrder();
   };
-  order.addEventListener('click', event => {
+  order.addEventListener('click', async event => {
     const selected = event.target.closest('button[data-order]')?.dataset.order;
     if (!selected) return;
     order.open = false;

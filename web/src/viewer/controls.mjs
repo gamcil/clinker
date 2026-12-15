@@ -2,6 +2,28 @@ import { similarityCsv, downloadText } from './project.mjs';
 import { downloadProjectStream } from './project-download.mjs';
 
 const themePreferenceKey = 'clinker-interface-theme';
+const formatCut = value => value ? value.toExponential(1) : '0';
+// Tree cut heights are often concentrated near zero, so use a logarithmic slider.
+function collapseRange(tree) {
+  if (tree?.distance?.kind !== 'mergeHeight') return null;
+  const nodes = new Map(tree.nodes.map(node => [node.uid, node]));
+  const distances = new Map([[tree.root, 0]]), stack = [tree.root], tips = [];
+  while (stack.length) {
+    const uid = stack.pop(), node = nodes.get(uid), distance = distances.get(uid);
+    if (!node) return null;
+    if (!node.children?.length) tips.push(distance);
+    for (const child of node.children || []) {
+      const length = nodes.get(child)?.branchLength;
+      if (!Number.isFinite(length) || length < 0) return null;
+      distances.set(child, distance + length); stack.push(child);
+    }
+  }
+  const height = Math.max(0, ...tips);
+  if (tips.some(value => Math.abs(value - height) > 1e-12 + 1e-9 * height)) return null;
+  const positive = tree.nodes.filter(node => node.children?.length)
+    .map(node => height - distances.get(node.uid)).filter(value => value > 0 && Number.isFinite(value));
+  return positive.length ? { min: Math.min(...positive), max: Math.max(...positive) } : null;
+}
 export function readThemePreference() {
   try {
     const saved = localStorage.getItem(themePreferenceKey);
@@ -15,6 +37,56 @@ export function mountViewerControls({ viewer, editor, getTrees, getSimilarity, o
   const helpButton = document.querySelector('#plot-help');
   const helpDialog = document.querySelector('#help-dialog');
   const editPlotButton = document.querySelector('#edit-plot');
+  const organizeRows = document.querySelector('#plot-order');
+  const collapseRows = document.querySelector('#collapse-rows');
+  const collapseControls = document.querySelector('#collapse-controls');
+  const collapseHeight = document.querySelector('#collapse-height');
+  const expandRows = document.querySelector('#expand-rows');
+  let cutRange = null;
+  const minimumGenes = document.querySelector('#minimum-genes');
+  const rowCount = document.querySelector('#row-count');
+  const resetMinimumGenes = document.querySelector('#reset-minimum-genes');
+  function syncRows() {
+    const chart = viewer.chart;
+    if (!chart?.data()) return;
+    minimumGenes.value = chart.minimumGenes();
+    const { source, eligible, visible } = chart.rowVisibilityCounts();
+    rowCount.textContent = `${visible.toLocaleString()} rows shown · ${(source - eligible).toLocaleString()} filtered or excluded`;
+    resetMinimumGenes.disabled = chart.minimumGenes() === 0;
+    const tree = chart.data().tree;
+    cutRange = collapseRange(tree);
+    collapseControls.hidden = !cutRange;
+    if (cutRange) {
+      const height = tree.presentation?.collapseCut?.height ?? 0;
+      const span = Math.log(cutRange.max / cutRange.min);
+      collapseRows.value = height > 0 ? String(Math.round(1 + 999 * (span ? Math.max(0, Math.min(1, Math.log(height / cutRange.min) / span)) : 0))) : '0';
+      collapseHeight.value = formatCut(height);
+      expandRows.disabled = !Object.values(tree.presentation?.subtrees || {}).some(item => item.rowsCollapsed);
+    }
+  }
+  organizeRows.addEventListener('toggle', () => {
+    if (organizeRows.open) syncRows();
+    else if (cutRange) viewer.chart.previewCollapseTreeLine(null);
+  });
+  minimumGenes.addEventListener('change', () => {
+    if (!minimumGenes.checkValidity() || minimumGenes.value === '') { syncRows(); return; }
+    viewer.chart.minimumGenes(Number(minimumGenes.value));
+    syncRows();
+  });
+  resetMinimumGenes.addEventListener('click', () => { viewer.chart.minimumGenes(0); syncRows(); });
+  collapseRows.addEventListener('input', () => {
+    const position = Number(collapseRows.value);
+    const height = position ? cutRange.min * (cutRange.max / cutRange.min) ** ((position - 1) / 999) : 0;
+    collapseHeight.value = formatCut(height);
+    viewer.chart.previewCollapseTreeLine(position ? height : null);
+  });
+  collapseRows.addEventListener('pointercancel', () => { viewer.chart.previewCollapseTreeLine(null); syncRows(); });
+  collapseRows.addEventListener('change', () => {
+    const position = Number(collapseRows.value);
+    viewer.chart.collapseTree(position ? cutRange.min * (cutRange.max / cutRange.min) ** ((position - 1) / 999) : null);
+    syncRows();
+  });
+  expandRows.addEventListener('click', () => { viewer.chart.collapseTree(null); syncRows(); });
   const appearanceLabel = document.querySelector('#appearance-label');
   const themeModeButtons = [...document.querySelectorAll('[data-theme-mode]')];
   const systemDarkMode = matchMedia('(prefers-color-scheme: dark)');
@@ -49,6 +121,7 @@ export function mountViewerControls({ viewer, editor, getTrees, getSimilarity, o
       });
     });
     menu.addEventListener("keydown", event => {
+      if (event.target.matches('input') && event.key !== 'Tab') return;
       if (event.key === "Tab") {
         setTimeout(() => {
           if (!menu.contains(document.activeElement)) menu.open = false;

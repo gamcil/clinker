@@ -22,14 +22,14 @@ test('the quick tour is optional and can be reopened from help', { timeout: 9000
     return { state: chart.state(), data: chart.data(), selection: chart.selection(), canUndo: chart.canUndo(), canRedo: chart.canRedo() };
   });
   await page.getByRole('button', { name: 'Quick tour', exact: true }).first().click();
-  await page.getByText('New run', { exact: true }).last().waitFor();
-  for (const title of ['Save and export', 'Add data', 'Row order', 'Figure editor', 'Edit figure data', 'Adjust appearance', 'Theme', 'Help', 'Navigate', 'Select loci', 'Arrange loci', 'Arrange clusters', 'Tree actions', 'Legend']) {
+  await page.locator('.driver-popover-title').getByText('Explore', { exact: true }).waitFor();
+  for (const title of ['Select and arrange', 'Figure editor', 'Add data and order', 'Tree and legend', 'Save and export']) {
     await page.locator('.driver-popover-next-btn').click();
     await page.locator('.driver-popover-title').getByText(title, { exact: true }).waitFor();
-    if (title === 'Select loci') {
+    if (title === 'Select and arrange') {
       assert.equal(await page.locator('.tour-locus-target').count(), 1);
       assert.notEqual(await page.locator('.driver-overlay').evaluate(el => getComputedStyle(el).opacity), '0');
-      assert.ok(await page.locator('.driver-popover kbd').count() >= 5);
+      assert.ok(await page.locator('.driver-popover kbd').count() >= 3);
       assert.equal(await page.evaluate(() => {
         const chart = document.querySelector('#plot-editor').chart;
         const ids = chart.visibleData().clusters.flatMap(cluster => cluster.loci.map(locus => locus.uid));
@@ -69,73 +69,18 @@ test('the quick tour is optional and can be reopened from help', { timeout: 9000
       assert.equal(await page.locator('.driver-popover kbd').first().evaluate(el => getComputedStyle(el).color), 'rgb(229, 234, 241)');
       await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
     }
-    if (title === 'Arrange clusters') {
-      await page.locator('.tour-locus-target').waitFor({ state: 'detached' });
-      assert.equal(await page.locator('.tour-region-target[data-region="labels"]').count(), 1);
-    }
-    if (title === 'Tree actions') {
+    if (title === 'Tree and legend') {
       assert.equal(await page.locator('.tour-region-target[data-region="tree"]').count(), 1);
-      assert.ok(await page.evaluate(() => document.querySelector('#plot-editor').chart.data().tree));
-      assert.equal(await page.evaluate(() => {
-        const chart = document.querySelector('#plot-editor').chart;
-        const scale = chart.screenBounds({ treeScaleBar: true });
-        const target = document.querySelector('.tour-region-target[data-region="tree"]').getBoundingClientRect();
-        const viewport = document.querySelector('#plot').getBoundingClientRect();
-        return scale && target.bottom >= Math.min(scale.bottom, viewport.bottom) - 1;
-      }), true);
       const node = await page.evaluate(() => document.querySelector('#plot-editor').chart.screenBounds({ treeNodes: ['clustering-5'] }));
       await page.mouse.click(node.left + node.width / 2, node.top + node.height / 2, { button: 'right' });
       const menu = page.locator('.tour-example .tooltip');
       await menu.getByRole('button', { name: 'Rotate branches' }).waitFor({ state: 'visible' });
       assert.ok(await menu.evaluate(el => Number(getComputedStyle(el).zIndex)) >
         await page.locator('.driver-overlay').evaluate(el => Number(getComputedStyle(el).zIndex)));
-      assert.equal(await page.locator('.tour-example-chart').evaluate(el => getComputedStyle(el).isolation), 'auto');
-    }
-    if (title === 'Arrange clusters' || title === 'Tree actions') {
-      assert.equal(await page.evaluate(() => {
-        const chart = document.querySelector('#plot-editor').chart;
-        const ids = chart.visibleData().clusters.flatMap(cluster => cluster.loci.map(locus => locus.uid));
-        const bounds = chart.screenBounds({ loci: ids });
-        const target = document.querySelector('.tour-region-target').getBoundingClientRect();
-        const viewport = document.querySelector('#plot').getBoundingClientRect();
-        return target.top <= Math.max(bounds.top, viewport.top) + 1 &&
-          target.bottom >= Math.min(bounds.bottom, viewport.bottom) - 1;
-      }), true);
-    }
-    if (title === 'Legend') {
-      const target = page.locator('.tour-region-target[data-region="legend"]');
-      assert.equal(await target.count(), 1);
-      const bounds = await target.boundingBox();
-      const prompt = await page.locator('.driver-popover').boundingBox();
-      assert.ok(prompt.y + prompt.height <= bounds.y);
-      await page.mouse.click(bounds.x + 30, bounds.y + 10, { button: 'right' });
-      const menu = page.locator('.tour-example .tooltip');
-      await menu.locator('input').first().waitFor({ state: 'visible' });
-      const after = await page.locator('.driver-popover').boundingBox();
-      assert.equal(after.x, prompt.x);
-      assert.equal(after.y, prompt.y);
-      assert.notEqual(await page.locator('.driver-overlay').evaluate(el => getComputedStyle(el).opacity), '0');
-      assert.equal(await menu.evaluate(el => el.classList.contains('driver-allowed-element')), true);
-      assert.ok(await menu.evaluate(el => Number(getComputedStyle(el).zIndex)) >
-        await page.locator('.driver-overlay').evaluate(el => Number(getComputedStyle(el).zIndex)));
-      assert.equal(await menu.locator('input').first().evaluate(el => {
-        const box = el.getBoundingClientRect();
-        return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === el;
-      }), true);
-      await menu.locator('input').first().fill('Tour group');
     }
     if (title === 'Figure editor') assert.equal(await page.locator('.tour-region-target').count(), 0);
-    if (title === 'Navigate') {
-      await page.locator('.tour-locus-target').waitFor({ state: 'detached' });
-      const locus = await page.evaluate(() => document.querySelector('#plot-editor').chart.visibleData().clusters.find(cluster => cluster.uid === 'cluster-3').loci[0]);
-      assert.equal(locus.bio.start, 7571);
-    }
-    if (title === 'Edit figure data' || title === 'Adjust appearance') {
-      assert.equal(await page.locator('#plot-editor').isVisible(), true);
-      const active = title === 'Edit figure data' ? 'Data' : 'Appearance';
-      assert.equal(await page.locator('#plot-editor').getByRole('tab', { name: active, exact: true }).getAttribute('aria-selected'), 'true');
-    }
-    if (title === 'Theme') assert.equal(await page.locator('#plot-editor').isHidden(), true);
+    if (title === 'Figure editor') assert.equal(await page.locator('#plot-editor').isVisible(), true);
+    if (title === 'Add data and order') assert.equal(await page.locator('#plot-editor').isHidden(), true);
   }
   await page.locator('.driver-popover-close-btn').click();
   assert.equal(await page.locator('#tour-prompt').isHidden(), true);
@@ -148,12 +93,12 @@ test('the quick tour is optional and can be reopened from help', { timeout: 9000
   assert.equal(await page.locator('.tour-example').count(), 0);
   await page.locator('#plot-help').click();
   await page.locator('#help-tour').click();
-  await page.locator('.driver-popover-title').getByText('New run', { exact: true }).waitFor();
-  for (const title of ['Save and export', 'Add data', 'Row order', 'Figure editor', 'Edit figure data', 'Adjust appearance', 'Theme', 'Help', 'Navigate', 'Select loci']) {
+  await page.locator('.driver-popover-title').getByText('Explore', { exact: true }).waitFor();
+  for (const title of ['Select and arrange']) {
     await page.locator('.driver-popover-next-btn').click();
     await page.locator('.driver-popover-title').getByText(title, { exact: true }).waitFor();
   }
-  await page.locator('.driver-popover-title').getByText('Select loci', { exact: true }).waitFor();
+  await page.locator('.driver-popover-title').getByText('Select and arrange', { exact: true }).waitFor();
   assert.equal(await page.locator('.tour-locus-target').count(), 1);
   await page.locator('.driver-popover-close-btn').click();
   assert.equal(await page.locator('.tour-locus-target').count(), 0);
@@ -173,10 +118,10 @@ test('the quick tour is optional and can be reopened from help', { timeout: 9000
   });
   await page.locator('#plot-help').click();
   await page.locator('#help-tour').click();
-  await page.locator('.driver-popover-title').getByText('New run', { exact: true }).waitFor();
+  await page.locator('.driver-popover-title').getByText('Explore', { exact: true }).waitFor();
   await page.evaluate(() => { document.querySelector('#plot-editor').chart.screenBounds = () => null; });
   const fallbackCamera = await page.evaluate(() => document.querySelector('#plot-editor').chart.state().camera);
-  for (const title of ['Save and export', 'Add data', 'Row order', 'Figure editor', 'Edit figure data', 'Adjust appearance', 'Theme', 'Help', 'Navigate', 'Select loci']) {
+  for (const title of ['Select and arrange']) {
     await page.locator('.driver-popover-next-btn').click();
     await page.locator('.driver-popover-title').getByText(title, { exact: true }).waitFor();
   }

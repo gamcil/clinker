@@ -1,6 +1,6 @@
-import { mountPlotSelectionToolbar } from '../vendor/clustermap/editor.mjs?v=76de0699fcae2e16';
-import { createCompactProjectStream, validateProject } from './project.mjs?v=76de0699fcae2e16';
-import { takeFactorisedMatches } from './compact-links.mjs?v=76de0699fcae2e16';
+import { mountPlotSelectionToolbar } from '../vendor/clustermap/editor.mjs?v=5a2c707bed69b35e';
+import { createCompactProjectStream, validateProject } from './project.mjs?v=5a2c707bed69b35e';
+import { takeFactorisedMatches } from './compact-links.mjs?v=5a2c707bed69b35e';
 
 const DEFAULT_CONFIG = {
   cluster: { spacing: 10 },

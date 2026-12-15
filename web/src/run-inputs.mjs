@@ -3,7 +3,7 @@ import { inputTreeClusters } from "./viewer/tree.mjs";
 import { parseTwoColumnCsv } from "./delimited.mjs";
 import { Workflow } from "./workflow.mjs";
 
-export function mountRunInputs(container, { onChange, onInputsChanged, onError }) {
+export function mountRunInputs(container, { onChange, onInputsChanged, onError, onOpenProject }) {
   const document = container.ownerDocument;
   const filesInput = container.querySelector("#files");
   const fileDropZone = container.querySelector("#file-drop-zone");
@@ -364,10 +364,21 @@ export function mountRunInputs(container, { onChange, onInputsChanged, onError }
   clusterSimilarInput.addEventListener("change", syncPrefilterControls);
   noAlignInput.addEventListener("change", syncPrefilterControls);
   separateRecordsInput.addEventListener("change", onInputsChanged);
-  filesInput.addEventListener("change", () => {
-    setSelectedInputFiles([...filesInput.files]);
+  function selectFiles(files) {
+    const projects = files.filter(file => file.name.toLowerCase().endsWith(".clinker"));
+    if (projects.length) {
+      setSelectedInputFiles([]);
+      if (projects.length !== 1 || files.length !== 1) {
+        onError("Choose one project or a set of input files.");
+      } else {
+        onOpenProject(projects[0]);
+      }
+      return;
+    }
+    setSelectedInputFiles(files);
     handleFileSelection();
-  });
+  }
+  filesInput.addEventListener("change", () => selectFiles([...filesInput.files]));
   clearInputFilesButton.addEventListener("click", clear);
   let fileDragDepth = 0;
   fileDropZone.addEventListener("dragenter", event => {
@@ -391,7 +402,7 @@ export function mountRunInputs(container, { onChange, onInputsChanged, onError }
     fileDropZone.classList.remove("is-dragging");
     if (filesInput.disabled) return;
     const files = [...event.dataTransfer.files];
-    const unsupported = files.filter(file => !isSupportedInputFile(file));
+    const unsupported = files.filter(file => !isSupportedInputFile(file) && !file.name.toLowerCase().endsWith(".clinker"));
     if (files.length === 0) return;
     if (unsupported.length > 0) {
       onError(
@@ -399,8 +410,7 @@ export function mountRunInputs(container, { onChange, onInputsChanged, onError }
       );
       return;
     }
-    setSelectedInputFiles(files);
-    handleFileSelection();
+    selectFiles(files);
   });
   geneFunctionsInput.addEventListener("change", syncAnnotationFiles);
   colourMapInput.addEventListener("change", syncAnnotationFiles);

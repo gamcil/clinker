@@ -44,6 +44,13 @@
                 <button type="button" data-order="computed" aria-pressed="true" class="app-button">Default (no tree)</button>
                 <button type="button" data-order="clustering" aria-pressed="false" hidden class="app-button">Similarity dendrogram</button>
                 <button type="button" data-order="tree" aria-pressed="false" hidden class="app-button">Imported tree</button>
+                <span class="menu-section-divider" aria-hidden="true"></span>
+                <div id="collapse-controls" class="organize-collapse" hidden>
+                  <div class="organize-heading"><label for="collapse-rows">Tree cut <output id="collapse-height"></output></label><button type="button" id="expand-rows" class="app-button organize-reset">Expand all</button></div>
+                  <input id="collapse-rows" type="range" min="0" max="1000" step="1" value="0">
+                </div>
+                <div class="organize-filter"><label for="minimum-genes">Minimum genes</label><input id="minimum-genes" type="number" min="0" step="1" value="0"><button id="reset-minimum-genes" type="button" class="app-button organize-reset">Reset</button></div>
+                <div class="organize-count"><span id="row-count" aria-live="polite"></span></div>
               </div>
             </details>
           </div>
@@ -65,7 +72,7 @@
       <div class="plot-stage clinker-plot-workspace">
         <div id="plot" class="plot-container"></div>
         <div id="plot-status" class="plot-status" hidden><span role="status" aria-live="polite"></span><button type="button" class="plot-status-dismiss" aria-label="Dismiss notification" hidden>×</button></div>
-        <div id="tour-prompt" class="tour-prompt" hidden><span>New to clinker?</span><button type="button" class="app-button" data-tour-start>Quick tour</button><button type="button" class="app-button" data-tour-dismiss>Not now</button></div>
+        <div id="tour-prompt" class="tour-prompt" hidden><span><strong>Your figure is ready</strong><br>Zoom and pan to explore. Use Edit figure to customize it.</span><button type="button" class="app-button" data-tour-start>Quick tour</button><button type="button" class="app-button" data-tour-dismiss>Not now</button></div>
         <!-- run-panel:start -->
         <section id="run-panel" class="run-panel" aria-labelledby="run-panel-title">
           <div class="run-card">
@@ -76,9 +83,10 @@
             <div class="run-setup">
               <label id="file-drop-zone" class="file-drop-zone">
                 <span class="file-drop-icon" aria-hidden="true">↑</span>
-                <span class="file-drop-title">Drop GenBank or GFF3 + FASTA files</span>
+                <span class="file-drop-title">Drop input files or a Clinker project</span>
+                <span class="app-note file-drop-formats">GenBank or GFF3 + FASTA</span>
                 <span class="file-drop-action">Choose files</span>
-                <input id="files" class="app-field visually-hidden" type="file" accept=".gb,.gbk,.genbank,.gbf,.gbff,.gff,.gff3,.fa,.fsa,.fna,.fasta,.faa" multiple>
+                <input id="files" class="app-field visually-hidden" type="file" accept=".clinker,.gb,.gbk,.genbank,.gbf,.gbff,.gff,.gff3,.fa,.fsa,.fna,.fasta,.faa" multiple>
               </label>
               <div id="file-input-status" class="file-input-status app-panel" hidden>
                 <div class="file-input-status-heading">
@@ -87,7 +95,7 @@
                 </div>
                 <ul id="file-input-status-list"></ul>
               </div>
-              <fieldset id="run-tree-fields" class="run-tree-fields app-panel" aria-label="Optional tree"></fieldset>
+              <fieldset id="run-tree-fields" class="run-tree-fields" aria-label="Optional tree"></fieldset>
               <div class="run-options">
                 <label class="setting-row identity-setting">
                   <span>Minimum protein identity</span>
@@ -101,7 +109,7 @@
                     <input id="prefilter" type="checkbox" aria-describedby="prefilter-help" class="app-field" checked>
                     <span>Speed up comparisons with a k-mer prefilter</span>
                   </label>
-                  <p id="prefilter-help" class="setting-help app-note">Skips unlikely protein matches; some matches may be missed.</p>
+                  <p id="prefilter-help" class="setting-help app-note">May miss some matches.</p>
                 </div>
                 <div class="prefilter-option">
                   <div class="cluster-option-row">
@@ -114,7 +122,7 @@
                       <span>% identity</span>
                     </span>
                   </div>
-                  <p id="cluster-help" class="setting-help app-note">Uses representative proteins to speed up analysis; link scores are approximate.</p>
+                  <p id="cluster-help" class="setting-help app-note">Link scores are approximate.</p>
                 </div>
               </div>
               <details class="run-other-settings">
@@ -178,7 +186,6 @@
               <div class="run-actions">
                 <button id="analyse" class="app-button primary-action large-control" type="button" disabled>Analyse</button>
                 <button id="load-example" type="button" class="app-button large-control">Try example</button>
-                <button id="open-project-start" type="button" class="app-button large-control">Open project</button>
               </div>
             </div>
             <div id="run-feedback" class="run-feedback" aria-live="polite" hidden>

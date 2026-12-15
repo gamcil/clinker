@@ -1,5 +1,5 @@
-import { Workflow } from './workflow.mjs?v=76de0699fcae2e16';
-import { parseNewick, matchTreeLeaves } from './viewer/tree.mjs?v=76de0699fcae2e16';
+import { Workflow } from './workflow.mjs?v=5a2c707bed69b35e';
+import { parseNewick, matchTreeLeaves } from './viewer/tree.mjs?v=5a2c707bed69b35e';
 
 // One set of fields serves the inline new-run input and the plot import dialog.
 export function mountTreeInput(container, { inline = false, onChange = () => {}, onFileChange = () => {}, isCurrent = () => true } = {}) {
@@ -104,8 +104,8 @@ export function mountTreeInput(container, { inline = false, onChange = () => {},
     rootMetadata.hidden = true;
     options.hidden = !file;
     clear.hidden = !inline || !file;
-    choose.textContent = inline ? (file ? 'Change tree' : 'Choose tree') : 'Choose Newick file';
-    fileName.textContent = file?.name || 'None selected';
+    choose.textContent = inline && file ? 'Change tree' : 'Choose Newick file';
+    fileName.textContent = file?.name || (inline ? 'No file selected' : 'None selected');
     fileName.title = file?.name || '';
     scale.disabled = labels.value !== 'support';
     report();

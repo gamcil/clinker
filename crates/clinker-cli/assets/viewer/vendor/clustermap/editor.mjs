@@ -1,6 +1,6 @@
 import { d as defineActionMenu, i as installDataEditorStyle, a as installStyle } from './editor/annotation-editor-9c5a7f57.mjs';
 import { a as applyEditorTheme, c as createTemplate, m as mountComponent, b as controlStyles, e as editorThemeStyles, u as upgradeProperty } from './editor/search-field-9dade32f.mjs';
-import { d as defineAppearancePanel } from './editor/appearance-panel-90fc1436.mjs';
+import { d as defineAppearancePanel } from './editor/appearance-panel-44e08b5b.mjs';
 import { b as bindOptionButtons, d as defineDataPanel } from './editor/data-panel-bb0194b2.mjs';
 
 const editable = "input, textarea, select, [contenteditable]:not([contenteditable='false'])";

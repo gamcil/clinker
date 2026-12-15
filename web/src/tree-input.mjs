@@ -104,8 +104,8 @@ export function mountTreeInput(container, { inline = false, onChange = () => {},
     rootMetadata.hidden = true;
     options.hidden = !file;
     clear.hidden = !inline || !file;
-    choose.textContent = inline ? (file ? 'Change tree' : 'Choose tree') : 'Choose Newick file';
-    fileName.textContent = file?.name || 'None selected';
+    choose.textContent = inline && file ? 'Change tree' : 'Choose Newick file';
+    fileName.textContent = file?.name || (inline ? 'No file selected' : 'None selected');
     fileName.title = file?.name || '';
     scale.disabled = labels.value !== 'support';
     report();
