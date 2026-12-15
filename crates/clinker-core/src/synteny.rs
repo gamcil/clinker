@@ -20,6 +20,12 @@ pub struct ClusterPairSimilarity {
     pub similarity: f32,
 }
 
+// Tree comparisons give equal weight to both regions; the stored directional
+// coverages and containment score remain available to the rest of the app.
+fn tree_similarity(pair: ClusterPairSimilarity) -> f64 {
+    (f64::from(pair.query_coverage) + f64::from(pair.target_coverage)) / 2.0
+}
+
 /// Directional coverages stored once per unordered pair of clusters.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -268,7 +274,7 @@ impl Analysis {
             .order)
     }
 
-    /// Retain Ward topology, oriented to the bounded display order.
+    /// Retain the hierarchical topology, oriented to the bounded display order.
     pub(crate) fn cluster_ordering_from_similarity_matrix(
         &self,
         matrix: &SimilarityMatrix,
@@ -295,10 +301,10 @@ impl Analysis {
             mut merges,
             heights,
         } = ward_ordering(count, |query, target| {
-            1.0 - f64::from(matrix.get(query, target).similarity)
+            1.0 - tree_similarity(matrix.get(query, target))
         });
         orient_strongest_component_first_by(&mut order, count, |i, j| {
-            f64::from(matrix.get(i, j).similarity)
+            tree_similarity(matrix.get(i, j))
         });
         let mut positions = vec![0; count + merges.len()];
         for (position, &leaf) in order.iter().enumerate() {
@@ -482,6 +488,16 @@ mod tests {
             identity,
             similarity: identity,
         }
+    }
+
+    #[test]
+    fn tree_score_averages_directional_coverages() {
+        let pair = super::ClusterPairSimilarity {
+            query_coverage: 1.0,
+            target_coverage: 0.5,
+            similarity: 1.0,
+        };
+        assert_eq!(super::tree_similarity(pair), 0.75);
     }
 
     #[test]
