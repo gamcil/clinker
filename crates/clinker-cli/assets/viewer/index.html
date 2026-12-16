@@ -4,11 +4,11 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>clinker</title>
-    <link rel="stylesheet" href="vendor/driver/driver.css?v=5a2c707bed69b35e">
-    <link rel="stylesheet" href="style.css?v=5a2c707bed69b35e">
-    <script src="vendor/d3/d3.min.js?v=5a2c707bed69b35e"></script>
-    <script src="vendor/clustermap/clustermap.min.js?v=5a2c707bed69b35e"></script>
-    <script type="importmap">{"imports":{"fflate":"./vendor/fflate/fflate.mjs?v=5a2c707bed69b35e"}}</script>
+    <link rel="stylesheet" href="vendor/driver/driver.css?v=97a5f6884a1a4533">
+    <link rel="stylesheet" href="style.css?v=97a5f6884a1a4533">
+    <script src="vendor/d3/d3.min.js?v=97a5f6884a1a4533"></script>
+    <script src="vendor/clustermap/clustermap.min.js?v=97a5f6884a1a4533"></script>
+    <script type="importmap">{"imports":{"fflate":"./vendor/fflate/fflate.mjs?v=97a5f6884a1a4533"}}</script>
   </head>
   <body class="clinker-app">
     <main class="app-main">
@@ -45,7 +45,7 @@
                 <button type="button" data-order="tree" aria-pressed="false" hidden class="app-button">Imported tree</button>
                 <span class="menu-section-divider" aria-hidden="true"></span>
                 <div id="collapse-controls" class="organize-collapse" hidden>
-                  <div class="organize-heading"><label for="collapse-rows">Tree cut <output id="collapse-height"></output></label><button type="button" id="expand-rows" class="app-button organize-reset">Expand all</button></div>
+                  <div class="organize-heading"><label for="collapse-rows">Collapse branches</label><button type="button" id="expand-rows" class="app-button organize-reset">Expand all</button></div>
                   <input id="collapse-rows" type="range" min="0" max="1000" step="1" value="0">
                 </div>
                 <div class="organize-filter"><label for="minimum-genes">Minimum genes</label><input id="minimum-genes" type="number" min="0" step="1" value="0"><button id="reset-minimum-genes" type="button" class="app-button organize-reset">Reset</button></div>
@@ -216,6 +216,6 @@
           </div>
         </details>
     </template>
-    <script type="module" src="local.js?v=5a2c707bed69b35e"></script>
+    <script type="module" src="local.js?v=97a5f6884a1a4533"></script>
   </body>
 </html>

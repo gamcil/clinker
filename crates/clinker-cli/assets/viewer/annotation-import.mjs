@@ -1,4 +1,4 @@
-import { parseDelimitedRows } from "./delimited.mjs?v=5a2c707bed69b35e";
+import { parseDelimitedRows } from "./delimited.mjs?v=97a5f6884a1a4533";
 
 const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 const SKIP = "__skip__";
