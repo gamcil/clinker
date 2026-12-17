@@ -9,8 +9,8 @@ use clinker_core::{
     Alignment, AlignmentCounts, AlignmentSettings, Analysis, AnalysisOptions, AnalysisSession,
     Cluster, ClusteringDendrogram, FigureStage, Gene, GeneGroupDefinition, GeneRef, InputFile,
     KmerPrefilter, Locus, ParseOptions, PlotData, ProteinBatch, ProteinBatchAligner,
-    ProteinBatchResult, ProteinPair, RowOrder, SequenceMatches, SequenceMemberships, SequenceRange,
-    SimilarityMatrix, parse_input_files_with_options,
+    ProteinBatchResult, ProteinPair, RowOrder, SequenceFeature, SequenceMatches,
+    SequenceMemberships, SequenceRange, SimilarityMatrix, parse_input_files_with_options,
 };
 use js_sys::Function;
 use serde::{Deserialize, Serialize};
@@ -334,10 +334,14 @@ struct BrowserLayoutLocus {
     start: u64,
     end: u64,
     genes: Vec<BrowserLayoutGene>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    features: Vec<SequenceFeature>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
 struct BrowserLayoutGene {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    domains: Vec<clinker_core::GeneDomain>,
     label: String,
     names: Vec<(String, String)>,
     start: u64,
@@ -790,11 +794,14 @@ fn clusters_from_layout(
                     name: locus.name,
                     start: locus.start,
                     end: locus.end,
+                    features: locus.features,
+
                     genes: locus
                         .genes
                         .into_iter()
                         .map(|gene| Gene {
                             label: gene.label,
+                            domains: gene.domains,
                             names: gene.names,
                             start: gene.start,
                             end: gene.end,
@@ -954,11 +961,14 @@ fn layout_from_clusters(clusters: &[Cluster]) -> BrowserLayout {
                         name: locus.name.clone(),
                         start: locus.start,
                         end: locus.end,
+                        features: locus.features.clone(),
+
                         genes: locus
                             .genes
                             .iter()
                             .map(|gene| BrowserLayoutGene {
                                 label: gene.label.clone(),
+                                domains: gene.domains.clone(),
                                 names: gene.names.clone(),
                                 start: gene.start,
                                 end: gene.end,

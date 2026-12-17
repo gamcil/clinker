@@ -1222,6 +1222,8 @@ mod tests {
                     let start = locus as u64 * 100;
                     Locus {
                         name: "locus".into(),
+                        features: Vec::new(),
+
                         start,
                         end: start + genes as u64,
                         genes: (0..genes)
@@ -1232,6 +1234,7 @@ mod tests {
                                 end: start + gene as u64 + 1,
                                 strand: 1,
                                 translation: "M".into(),
+                                domains: Vec::new(),
                             })
                             .collect(),
                     }

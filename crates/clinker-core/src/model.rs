@@ -145,6 +145,29 @@ pub struct Locus {
     pub start: u64,
     pub end: u64,
     pub genes: Vec<Gene>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<SequenceFeature>,
+}
+
+/// Annotated non-CDS sequence feature, using zero-based half-open coordinates.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SequenceFeature {
+    pub role: String,
+    pub start: u64,
+    pub end: u64,
+    pub strand: i8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct GeneDomain {
+    pub start: u64,
+    pub end: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accession: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -155,6 +178,8 @@ pub struct Gene {
     pub end: u64,
     pub strand: i8,
     pub translation: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub domains: Vec<GeneDomain>,
 }
 
 /// A stable position within this analysis result.

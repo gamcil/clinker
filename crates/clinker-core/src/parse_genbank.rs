@@ -27,7 +27,7 @@ pub enum ParseError {
         #[source]
         source: LocationError,
     },
-    #[error("could not determine coordinates for CDS feature {label}: {source}")]
+    #[error("could not determine coordinates for feature {label}: {source}")]
     FeatureLocation {
         label: String,
         #[source]
@@ -247,11 +247,162 @@ fn locus_from_record(
             genes.push(gene_from_feature(&record, feature, index, bounds)?);
         }
     }
+    // Draw only unambiguous, fully exonic domains attached to a unique CDS.
+    let mut genes_by_tag: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (index, gene) in genes.iter().enumerate() {
+        for (_, tag) in gene.names.iter().filter(|(key, _)| key == "locus_tag") {
+            genes_by_tag.entry(tag.clone()).or_default().push(index);
+        }
+    }
+    let mut cds_by_tag: BTreeMap<&str, Vec<&Feature>> = BTreeMap::new();
+    for cds in record
+        .features
+        .iter()
+        .filter(|feature| feature.kind.eq_ignore_ascii_case("CDS"))
+    {
+        for tag in cds.qualifier_values("locus_tag") {
+            cds_by_tag.entry(tag).or_default().push(cds);
+        }
+    }
+    for feature in &record.features {
+        if !feature.kind.eq_ignore_ascii_case("PFAM_domain")
+            && !feature.kind.eq_ignore_ascii_case("aSDomain")
+        {
+            continue;
+        }
+        let parts = location_parts(&feature.location);
+        if !parts.is_empty()
+            && parts
+                .iter()
+                .all(|&(a, b)| b <= range.start as i64 || a >= range.end as i64)
+        {
+            continue;
+        }
+        let mapping = (|| {
+            let tag = feature.qualifier_values("locus_tag").next()?;
+            let strand = location_strand(&feature.location)?;
+            if parts.is_empty() {
+                return None;
+            }
+            let candidates: Vec<usize> = genes_by_tag
+                .get(tag)?
+                .iter()
+                .copied()
+                .filter(|&index| {
+                    let gene = &genes[index];
+                    gene.strand == strand
+                        && parts
+                            .iter()
+                            .all(|&(a, b)| a >= gene.start as i64 && b <= gene.end as i64 && a < b)
+                })
+                .collect();
+            if candidates.len() != 1 {
+                return None;
+            }
+            let index = candidates[0];
+            let gene = &genes[index];
+            let matching_cds: Vec<_> = cds_by_tag
+                .get(tag)?
+                .iter()
+                .copied()
+                .filter(|cds| {
+                    location_strand(&cds.location) == Some(strand)
+                        && location_interval(&cds.location, length).ok()
+                            == Some((gene.start, gene.end))
+                })
+                .collect();
+            if matching_cds.len() != 1 {
+                return None;
+            }
+            let cds_parts = location_parts(&matching_cds[0].location);
+            if !parts
+                .iter()
+                .all(|&(a, b)| cds_parts.iter().any(|&(c, d)| a >= c && b <= d))
+            {
+                return None;
+            }
+            let name = feature
+                .qualifier_values("aSDomain")
+                .next()
+                .or_else(|| feature.qualifier_values("description").next())
+                .map(str::to_owned);
+            let accession = feature
+                .qualifier_values("db_xref")
+                .find(|value| value.starts_with("PF"))
+                .or_else(|| feature.qualifier_values("identifier").next())
+                .map(str::to_owned);
+            let domains = parts
+                .iter()
+                .map(|&(start, end)| {
+                    let (start, end) = (start as u64, end as u64);
+                    let (start, end) = if strand == 1 {
+                        (start - gene.start, end - gene.start)
+                    } else {
+                        (gene.end - end, gene.end - start)
+                    };
+                    crate::GeneDomain {
+                        start,
+                        end,
+                        name: name.clone(),
+                        accession: accession.clone(),
+                    }
+                })
+                .collect::<Vec<_>>();
+            Some((index, domains))
+        })();
+        if let Some((index, domains)) = mapping {
+            genes[index].domains.extend(domains);
+        }
+    }
+    let mut features = Vec::new();
+    for (index, feature) in record.features.iter().enumerate() {
+        let class = if feature.kind.eq_ignore_ascii_case("regulatory") {
+            feature
+                .qualifier_values("regulatory_class")
+                .next()
+                .unwrap_or("")
+        } else {
+            feature.kind.as_ref()
+        };
+        let role = match class.to_ascii_lowercase().as_str() {
+            "promoter" => "SO:0000167",
+            "transcription_start_site" => "SO:0000315",
+            "terminator" => "SO:0000141",
+            "ribosome_binding_site" | "ribosome_entry_site" | "rbs" => "SO:0000139",
+            "operator" => "SO:0000057",
+            _ => continue,
+        };
+        let (start, end) = location_interval(&feature.location, length).map_err(|source| {
+            ParseError::FeatureLocation {
+                label: format!("{} #{index}", feature.kind),
+                source,
+            }
+        })?;
+        if start < range.start || end > range.end {
+            continue;
+        }
+        let strand = location_strand(&feature.location).unwrap_or(0);
+        if strand == 0 && matches!(role, "SO:0000167" | "SO:0000315") {
+            continue;
+        }
+        let name = ["label", "gene", "note"]
+            .iter()
+            .find_map(|key| feature.qualifier_values(key).next())
+            .map(ToOwned::to_owned);
+        features.push(crate::SequenceFeature {
+            role: role.into(),
+            start,
+            end,
+            strand,
+            name,
+        });
+    }
     Ok(Locus {
         name,
         start: range.start,
         end: range.end,
         genes,
+        features,
     })
 }
 
@@ -382,6 +533,7 @@ fn gene_from_feature(
         end,
         strand,
         translation,
+        domains: Vec::new(),
     })
 }
 

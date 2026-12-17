@@ -1071,12 +1071,15 @@ mod tests {
             end: 3,
             strand: 1,
             translation: "M".into(),
+            domains: Vec::new(),
         };
         let locus = crate::Locus {
             name: String::new(),
             start: 0,
             end: 3,
             genes: vec![gene; 50_000],
+            features: Vec::new(),
+
         };
         let cluster = crate::Cluster {
             name: String::new(),

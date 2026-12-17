@@ -47,10 +47,25 @@ pub struct PlotLocus {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub offset: Option<f64>,
     pub genes: Vec<PlotGene>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<PlotFeature>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PlotFeature {
+    pub uid: String,
+    pub role: String,
+    pub start: u64,
+    pub end: u64,
+    pub strand: i8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PlotGene {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub domains: Vec<crate::GeneDomain>,
     pub uid: String,
     pub label: String,
     pub names: BTreeMap<String, String>,
@@ -137,16 +152,31 @@ impl Analysis {
                         .iter()
                         .enumerate()
                         .map(|(locus_index, locus)| PlotLocus {
+
                             uid: locus_id(cluster_index, locus_index),
                             name: locus.name.clone(),
                             start: locus.start,
                             end: locus.end,
                             offset: None,
+                            features: locus
+                                .features
+                                .iter()
+                                .enumerate()
+                                .map(|(index, feature)| PlotFeature {
+                                    uid: format!("feature-{cluster_index}-{locus_index}-{index}"),
+                                    role: feature.role.clone(),
+                                    start: feature.start,
+                                    end: feature.end,
+                                    strand: feature.strand,
+                                    name: feature.name.clone(),
+                                })
+                                .collect(),
                             genes: locus
                                 .genes
                                 .iter()
                                 .enumerate()
                                 .map(|(gene_index, gene)| PlotGene {
+                                    domains: gene.domains.clone(),
                                     uid: gene_id(cluster_index, locus_index, gene_index),
                                     label: gene.label.clone(),
                                     names: gene.names.iter().cloned().collect(),
@@ -215,6 +245,13 @@ impl Analysis {
                         .expect("layout contains each locus exactly once");
                     locus.offset = placement.offset;
                     if placement.reversed {
+                        for feature in &mut locus.features {
+                            (feature.start, feature.end) = (
+                                locus.start + (locus.end - feature.end),
+                                locus.start + (locus.end - feature.start),
+                            );
+                            feature.strand = -feature.strand;
+                        }
                         for gene in &mut locus.genes {
                             let (start, end) = (
                                 locus.start + (locus.end - gene.end),

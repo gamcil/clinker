@@ -104,6 +104,8 @@ pub fn parse_gff3(
             start: region.selected.start,
             end: region.selected.end,
             genes: locus_genes,
+            features: Vec::new(),
+
         });
     }
 
@@ -283,6 +285,7 @@ fn gene_from_group(
         end: cds_end,
         strand,
         translation,
+        domains: Vec::new(),
     }))
 }
 

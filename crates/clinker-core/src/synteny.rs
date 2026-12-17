@@ -445,6 +445,8 @@ mod tests {
             organism: None,
             loci: vec![Locus {
                 name: name.into(),
+                features: Vec::new(),
+
                 start: 0,
                 end: lengths.iter().map(|length| *length as u64).sum(),
                 genes: lengths
@@ -457,6 +459,7 @@ mod tests {
                         end: index as u64 + 1,
                         strand: 1,
                         translation: "M".repeat(*length),
+                        domains: Vec::new(),
                     })
                     .collect(),
             }],

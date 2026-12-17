@@ -378,6 +378,8 @@ mod tests {
         use crate::{Gene, Link, Locus};
         let locus = |name: &str, strands: &[i8]| Locus {
             name: name.into(),
+            features: Vec::new(),
+
             start: 0,
             end: 100,
             genes: strands
@@ -390,6 +392,7 @@ mod tests {
                     end: i as u64 * 10 + 5,
                     strand,
                     translation: "M".into(),
+                    domains: Vec::new(),
                 })
                 .collect(),
         };

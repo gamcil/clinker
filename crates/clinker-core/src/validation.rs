@@ -14,6 +14,14 @@ pub enum ValidationError {
     GeneCoordinates(GeneRef),
     #[error("gene {0:?} must have strand -1 or 1")]
     GeneStrand(GeneRef),
+    #[error("gene {0:?} contains invalid domain offsets")]
+    GeneDomains(GeneRef),
+    #[error("feature ({cluster}, {locus}, {feature}) has invalid coordinates, role or strand")]
+    SequenceFeature {
+        cluster: usize,
+        locus: usize,
+        feature: usize,
+    },
     #[error("link {link} has an invalid {endpoint} reference {reference:?}")]
     GeneReference {
         link: usize,
@@ -96,6 +104,27 @@ pub(crate) fn validate_clusters(
                     locus: locus_index,
                 });
             }
+            for (feature_index, feature) in locus.features.iter().enumerate() {
+                let directional = matches!(feature.role.as_str(), "SO:0000167" | "SO:0000315");
+                let supported = directional
+                    || matches!(
+                        feature.role.as_str(),
+                        "SO:0000141" | "SO:0000139" | "SO:0000057" | "SO:0000409" | "position_marker"
+                    );
+                if !supported
+                    || feature.start > feature.end
+                    || feature.start < locus.start
+                    || feature.end > locus.end
+                    || !matches!(feature.strand, -1..=1)
+                    || (directional && feature.strand == 0)
+                {
+                    return Err(ValidationError::SequenceFeature {
+                        cluster: cluster_index,
+                        locus: locus_index,
+                        feature: feature_index,
+                    });
+                }
+            }
             for (gene_index, gene) in locus.genes.iter().enumerate() {
                 let reference = GeneRef {
                     cluster: cluster_index,
@@ -107,6 +136,13 @@ pub(crate) fn validate_clusters(
                 }
                 if !matches!(gene.strand, -1 | 1) {
                     return Err(ValidationError::GeneStrand(reference));
+                }
+                if gene
+                    .domains
+                    .iter()
+                    .any(|domain| domain.start >= domain.end || domain.end > gene.end - gene.start)
+                {
+                    return Err(ValidationError::GeneDomains(reference));
                 }
             }
         }

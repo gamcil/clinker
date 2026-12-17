@@ -3,6 +3,49 @@ use std::collections::BTreeMap;
 use clinker_core::{ParseOptions, SequenceRange, parse_genbank, parse_genbank_with_options};
 
 #[test]
+fn parses_sbol_regulatory_features_and_keeps_them_in_plot_data() {
+    let sequence = "a".repeat(100);
+    let input = format!(
+        "LOCUS       TEST                     100 bp    DNA     linear   UNA 01-JAN-2000\nFEATURES             Location/Qualifiers\n     regulatory      10..15\n                     /regulatory_class=\"promoter\"\n                     /note=\"example promoter\"\n     terminator      complement(30..35)\n     regulatory      40..45\n                     /regulatory_class=\"enhancer\"\nORIGIN\n        1 {sequence}\n//\n"
+    );
+    let cluster = parse_genbank("features.gbk", input.as_bytes()).unwrap();
+    let features = &cluster.loci[0].features;
+    assert_eq!(features.len(), 2);
+    assert_eq!(
+        (
+            features[0].role.as_str(),
+            features[0].start,
+            features[0].end,
+            features[0].strand
+        ),
+        ("SO:0000167", 9, 15, 1)
+    );
+    assert_eq!(
+        (
+            features[1].role.as_str(),
+            features[1].start,
+            features[1].end,
+            features[1].strand
+        ),
+        ("SO:0000141", 29, 35, -1)
+    );
+    let analysis = clinker_core::Analysis {
+        clusters: vec![cluster],
+        links: Default::default(),
+    };
+    let plot = analysis.to_plot_data(&[0], &[]).unwrap();
+    let json = serde_json::to_value(plot).unwrap();
+    assert_eq!(
+        json["clusters"][0]["loci"][0]["features"][0]["role"],
+        "SO:0000167"
+    );
+    assert_eq!(
+        json["clusters"][0]["loci"][0]["features"][0]["uid"],
+        "feature-0-0-0"
+    );
+}
+
+#[test]
 fn parses_the_existing_versicolor_example_into_one_locus() {
     let bytes = include_bytes!("fixtures/examples/A. versicolor CBS 583.65.gbk");
 
@@ -331,4 +374,56 @@ fn explicit_circular_trim_uses_original_record_coordinates() {
     assert_eq!(locus.genes.len(), 1);
     assert_eq!(locus.genes[0].label, "middle");
     assert_eq!((locus.genes[0].start, locus.genes[0].end), (9, 18));
+}
+
+#[test]
+fn imports_antismash_domain_genomic_locations_and_preserves_plot_offsets() {
+    let sequence = "a".repeat(120);
+    let input = format!(
+        "LOCUS       TEST                     120 bp    DNA     linear   UNA 01-JAN-2000\nFEATURES             Location/Qualifiers\n     CDS             1..30\n                     /locus_tag=\"forward\"\n                     /translation=\"MMMMMMMMM\"\n     PFAM_domain     4..12\n                     /locus_tag=\"forward\"\n                     /aSDomain=\"Example\"\n                     /db_xref=\"PF00001.2\"\n     CDS             complement(41..70)\n                     /locus_tag=\"reverse\"\n                     /translation=\"MMMMMMMMM\"\n     aSDomain        complement(50..58)\n                     /locus_tag=\"reverse\"\n                     /aSDomain=\"KS\"\n                     /identifier=\"PKS_KS\"\n     PFAM_domain     5..10\n                     /locus_tag=\"missing\"\n                     /db_xref=\"PF00002\"\nORIGIN\n        1 {sequence}\n//\n"
+    );
+    let cluster = parse_genbank("domains.gbk", input.as_bytes()).unwrap();
+    let genes = &cluster.loci[0].genes;
+    assert_eq!(genes[0].domains.len(), 1);
+    assert_eq!(
+        (genes[0].domains[0].start, genes[0].domains[0].end),
+        (3, 12)
+    );
+    assert_eq!(genes[0].domains[0].accession.as_deref(), Some("PF00001.2"));
+    assert_eq!(
+        (genes[1].domains[0].start, genes[1].domains[0].end),
+        (12, 21)
+    );
+    assert_eq!(genes[1].domains[0].accession.as_deref(), Some("PKS_KS"));
+    let analysis = clinker_core::Analysis {
+        clusters: vec![cluster],
+        links: Default::default(),
+    };
+    let json = serde_json::to_value(analysis.to_plot_data(&[0], &[]).unwrap()).unwrap();
+    assert_eq!(
+        json["clusters"][0]["loci"][0]["genes"][1]["domains"][0]["start"],
+        12
+    );
+    assert_eq!(
+        json["clusters"][0]["loci"][0]["genes"][1]["domains"][0]["end"],
+        21
+    );
+}
+
+#[test]
+fn antismash_domains_handle_split_cds_and_do_not_guess_intron_positions() {
+    let sequence = "a".repeat(80);
+    let input = format!(
+        "LOCUS       TEST                      80 bp    DNA     linear   UNA 01-JAN-2000\nFEATURES             Location/Qualifiers\n     CDS             join(1..10,21..30)\n                     /locus_tag=\"split\"\n                     /translation=\"MMMMMM\"\n     PFAM_domain     join(7..10,21..24)\n                     /locus_tag=\"split\"\n                     /db_xref=\"PF00001\"\n     PFAM_domain     11..14\n                     /locus_tag=\"split\"\n                     /db_xref=\"PF00002\"\nORIGIN\n        1 {sequence}\n//\n"
+    );
+    let cluster = parse_genbank("split-domain.gbk", input.as_bytes()).unwrap();
+    let domains = &cluster.loci[0].genes[0].domains;
+    assert_eq!(domains.len(), 2);
+    assert_eq!((domains[0].start, domains[0].end), (6, 10));
+    assert_eq!((domains[1].start, domains[1].end), (20, 24));
+    assert!(
+        domains
+            .iter()
+            .all(|domain| domain.accession.as_deref() == Some("PF00001"))
+    );
 }
