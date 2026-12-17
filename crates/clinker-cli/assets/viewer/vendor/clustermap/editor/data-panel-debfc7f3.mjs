@@ -1,18 +1,34 @@
-import { b as defineDataTable, c as defineEditableField, i as installDataEditorStyle, a as installStyle, d as defineActionMenu, e as defineSelectionBar, f as defineAnnotationEditor, R as RowSelection, D as DATA_EDITOR_CSS, g as DATA_ROW_HEIGHT } from './annotation-editor-9c5a7f57.mjs';
-import { r as rgb$1, j as color, g as colourHex, c as createTemplate, m as mountComponent, f as updateSelectOptions, h as defineSearchField, i as createActionRunner, b as controlStyles, e as editorThemeStyles, u as upgradeProperty, a as applyEditorTheme } from './search-field-9dade32f.mjs';
+import { b as defineDataTable, c as defineEditableField, i as installDataEditorStyle, a as installStyle, d as defineActionMenu, e as defineSelectionBar, f as defineAnnotationEditor, R as RowSelection, D as DATA_EDITOR_CSS, g as DATA_ROW_HEIGHT, h as createSequenceFeature, j as featureEditor } from './editor-263bfcf3.mjs';
+import { r as rgb$1, k as color, h as colourHex, c as createTemplate, m as mountComponent, g as updateSelectOptions, n as defineViewSwitcher, i as defineSearchField, j as createActionRunner, d as controlStyles, e as editorThemeStyles, u as upgradeProperty, a as applyEditorTheme } from './trimIndicators-44f1c5f6.mjs';
 
-/** Shared activation and horizontal keyboard navigation for option buttons. */
-function bindOptionButtons(group, choose) {
-  group.addEventListener("click", (event) => choose(event.target.closest("button")));
-  group.addEventListener("keydown", (event) => {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-    const buttons = [...group.querySelectorAll("button:not(:disabled)")];
-    if (!buttons.length) return;
-    const index = buttons.indexOf(event.target);
-    const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
-      : (index + (event.key === "ArrowLeft" ? -1 : 1) + buttons.length) % buttons.length;
-    event.preventDefault(); buttons[next].focus(); choose(buttons[next]);
-  });
+// Domains are 5'-to-3' offsets into the source gene, in nucleotide units.
+// Their coordinates remain independent of the current display orientation.
+// Allocate colours per domain identity across the complete input, avoiding
+// hash collisions between visible domains while keeping filtering stable.
+const palette = ["#4e79a7", "#f28e2b", "#b07aa1", "#59a14f", "#e15759", "#76b7b2", "#edc949", "#ff9da7", "#9c755f", "#86bcb6", "#d37295", "#8cd17d", "#b6992d", "#499894", "#d4a6c8", "#fabfd2", "#79706e", "#a0cbe8", "#ffbe7d", "#d7b5a6", "#b6c967", "#ce8b59", "#9d9fd4", "#e2b46b"];
+const domainIdentity = (domain) => String(domain.accession || domain.name || "domain");
+function hashIdentity(key) {
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 16777619);
+  return hash >>> 0;
+}
+function domainColourMap(data) {
+  const identities = new Set();
+  for (const cluster of data?.clusters || []) for (const locus of cluster.loci || []) for (const gene of locus.genes || [])
+    for (const domain of gene.domains || []) identities.add(domainIdentity(domain));
+  const result = new Map(), used = new Set();
+  for (const key of [...identities].sort()) {
+    const base = hashIdentity(key) % palette.length;
+    let index = base;
+    while (used.has(index) && used.size < palette.length) index = (index + 1) % palette.length;
+    used.add(index); result.set(key, palette[index]);
+  }
+  return result;
+}
+function domainColour(domain, colours = null) {
+  if (domain.colour) return domain.colour;
+  const key = domainIdentity(domain);
+  return colours?.get(key) || palette[hashIdentity(key) % palette.length];
 }
 
 function ascending(a, b) {
@@ -993,10 +1009,6 @@ function endpointGeneId(endpoint) {
   return endpoint.kind === "span" ? undefined : endpoint.geneId ?? endpoint.uid;
 }
 
-Object.freeze({
-  show: true, fontSize: 10, fontWeight: 600, borderWidth: 3, borderOpacity: 1,
-});
-
 // Scene edits preserve the previous scene for animation. Copying a multi-million
 
 class UndrawableLinkLayout {
@@ -1098,14 +1110,14 @@ function createEditorRow(document, kind, type) {
   }, destroy() { for (const field of fields) field.cancelEdit(); } };
 }
 
-const [markup$3, css$3] = await Promise.all([
+const [markup$2, css$2] = await Promise.all([
   "<clinker-data-table class=\"cm-data-table\" role=\"region\" aria-label=\"Editable chart data\">\n  <div slot=\"header\" data-head class=\"cm-editor__head\"></div>\n  <div data-rows></div>\n</clinker-data-table>\n",
   "clinker-record-table { display:flex; flex:1; min-width:0; min-height:0; color:inherit; font:inherit; }\nclinker-record-table[hidden] { display:none; }\nclinker-record-table .cm-editor__head, clinker-record-table .cm-editor__row { display: grid; align-items: center; gap:0; min-width:640px; padding:0; box-sizing: border-box; }\nclinker-record-table .cm-editor__head { position:sticky; top:0; z-index:2; }\nclinker-record-table .cm-editor__sort { display: flex; align-items: center; gap: 2px; min-height:24px; border:0; background:transparent; color:inherit; font-size:inherit; font-weight:inherit; text-align:left; }\nclinker-record-table .cm-editor__sort:hover { border: 0; background: transparent; color: var(--cm-accent,var(--_cm-accent,#145da8)); }\nclinker-record-table .cm-editor__sort span[aria-hidden] { color: var(--cm-muted,var(--_cm-muted,#7b8a9e)); font-size: 12px; }\nclinker-record-table .cm-editor__row { cursor: pointer; }\nclinker-record-table .cm-editor__head--groups, clinker-record-table .cm-editor__row--groups { min-width:660px; grid-template-columns: 32px 28px minmax(180px, 1fr) minmax(150px, 300px) 86px 28px 56px; }\nclinker-record-table .cm-editor__head--genes, clinker-record-table .cm-editor__row--genes { grid-template-columns: 32px minmax(160px, 1.3fr) minmax(100px, .85fr) minmax(110px, 1fr) minmax(100px, .85fr) 56px; }\nclinker-record-table .cm-editor__head--links, clinker-record-table .cm-editor__row--links { min-width:802px; grid-template-columns: 32px minmax(120px, 1fr) minmax(120px, 1fr) 76px minmax(150px, .95fr) minmax(120px, .8fr) 28px 56px; }\nclinker-record-table .cm-editor__head--tree, clinker-record-table .cm-editor__tree-row { grid-template-columns:32px 28px minmax(180px, 1fr) minmax(120px, .75fr) 56px; }\nclinker-record-table .cm-editor__tree-row { display:grid; align-items:center; min-width:640px; gap:0; padding:0; }\nclinker-record-table .cm-editor__tree-parent > :last-child { grid-column:3 / -1; margin-left:calc(var(--depth, 0) * 18px); }\nclinker-record-table .cm-editor__tree-gene > clinker-editable-field { padding-left:calc(8px + var(--depth, 0) * 18px); }\nclinker-record-table .cm-editor__tree-parent { --cm-row-background:var(--cm-subtle,var(--_cm-subtle,#f3f6fa)); font-weight: 550; }\nclinker-record-table .cm-editor__tree-toggle { --cm-icon-size:24px; font-size:14px; }\nclinker-record-table .cm-editor__tree-separator { color: var(--cm-muted,var(--_cm-muted,#96a4b5)); font-size: 12px; }\nclinker-record-table .cm-editor__tree-combined { display: flex; min-width: 0; align-items: center; gap: 4px; padding-inline:8px; }\nclinker-record-table .cm-editor__tree-combined > clinker-editable-field { padding-inline:0; }\nclinker-record-table .cm-editor__tree-combined > [data-type=\"clusters\"] { color:var(--cm-foreground,var(--_cm-foreground,#324155)); font-weight:650; }\nclinker-record-table .cm-editor__tree-combined > [data-type=\"loci\"] { color:var(--cm-muted,var(--_cm-muted,#526178)); font-weight:550; }\nclinker-record-table .cm-editor__tree-count { color: var(--cm-muted,var(--_cm-muted,#5f6d7f)); font-size: 12px; font-weight: 600; white-space: nowrap; }\nclinker-record-table .cm-editor__tree-name-with-count { display: flex; align-items: center; gap: 5px; min-width: 0; }\nclinker-record-table .cm-editor__reorder { --cm-icon-size:24px; cursor:grab; font-size:15px; letter-spacing:-3px; }\nclinker-record-table .cm-editor__drop-target { box-shadow: inset 0 2px var(--cm-accent,var(--_cm-accent,#1677ff)); }\n",
 ]);
-const template$3 = createTemplate(markup$3);
-const HTMLElementBase$3 = globalThis.HTMLElement || class {};
+const template$2 = createTemplate(markup$2);
+const HTMLElementBase$2 = globalThis.HTMLElement || class {};
 
-class RecordTable extends HTMLElementBase$3 {
+class RecordTable extends HTMLElementBase$2 {
   #table;
   #head;
   #list;
@@ -1175,9 +1187,9 @@ class RecordTable extends HTMLElementBase$3 {
     const root = this.getRootNode();
     installDataEditorStyle(root);
     this.classList.add("cm-ui", "cm-data-ui");
-    installStyle(root, "clinker-record-table-style", css$3);
+    installStyle(root, "clinker-record-table-style", css$2);
     if (!this.#table) {
-      this.append(template$3(this.ownerDocument));
+      this.append(template$2(this.ownerDocument));
       this.#table = this.querySelector("clinker-data-table"); this.#head = this.querySelector("[data-head]"); this.#list = this.querySelector("[data-rows]");
     }
     this.#render();
@@ -1270,6 +1282,23 @@ const LINK_PAGE_SIZE = 250;
 const LINK_PAGE_THRESHOLD = 1000;
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const labelFor = (record, fallback = "") => record?.label || record?.name || fallback;
+
+/** Project sequence features into expandable locus rows for the data table. */
+function featureTreeRows(loci, { collapsed = new Set(), filter = "" } = {}) {
+  const needle = filter.trim().toLowerCase(), rows = [], branches = [];
+  const contains = (...values) => values.some((value) => String(value ?? "").toLowerCase().includes(needle));
+  for (const { cluster, locus } of loci) {
+    const features = locus.features || [];
+    const parentMatches = needle && contains(cluster.name, cluster.uid, locus.name, locus.uid);
+    const matching = !needle || parentMatches ? features : features.filter((feature) => contains(feature.name, feature.role, feature.uid));
+    if (!matching.length) continue;
+    const open = Boolean(needle) || !collapsed.has(locus.uid);
+    const branch = { type: "feature-locus", cluster, locus, count: matching.length, open };
+    branches.push(branch); rows.push(branch);
+    if (open) rows.push(...matching.map((feature) => ({ type: "feature", cluster, locus, feature })));
+  }
+  return { rows, branches };
+}
 const endpointLabel = (endpoint, genes, loci) => endpoint.kind === "span"
   ? `${labelFor(loci.get(endpoint.locusId), endpoint.locusId)}:${endpoint.start + 1}-${endpoint.end}`
   : labelFor(genes.get(endpointGeneId(endpoint)), endpointGeneId(endpoint));
@@ -1568,71 +1597,6 @@ function groupTreeRows(data, groups, visible, { needle, expanded, branches }) {
   return rows;
 }
 
-const [markup$2, css$2] = await Promise.all([
-  "<div role=\"group\">\n  <template><button type=\"button\"></button></template>\n</div>\n",
-  ":host { display: block; color: inherit; font: inherit; }\n:host([hidden]) { display: none !important; }\ndiv {\n  display: flex;\n  padding: 3px;\n  border: 1px solid var(--cm-border,var(--_cm-border, #e0e5eb));\n  border-radius: 7px;\n  background: var(--cm-subtle,var(--_cm-subtle, #f3f6fa));\n}\nbutton {\n  min-height: var(--cm-control-height,var(--_cm-control-height,28px));\n  border: 0;\n  border-radius: var(--cm-control-radius,var(--_cm-control-radius, 6px));\n  background: transparent;\n  white-space: nowrap;\n}\nbutton[aria-pressed=true] { background: var(--cm-surface,var(--_cm-surface, #fff)); box-shadow: 0 1px 2px #1d2b3d29; font-weight: 600; }\nbutton:hover:not(:disabled) { background: var(--cm-hover,var(--_cm-hover, #e3ecf8)); }\n",
-]);
-const template$2 = createTemplate(markup$2);
-const HTMLElementBase$2 = globalThis.HTMLElement || class {};
-
-class ViewSwitcher extends HTMLElementBase$2 {
-  static observedAttributes = ["value", "label"];
-  #group;
-  #template;
-  #buttons = [];
-  #observer;
-
-  constructor() {
-    super();
-    const root = mountComponent(this, template$2, css$2);
-    this.#group = root.querySelector("div"); this.#template = root.querySelector("template");
-    bindOptionButtons(this.#group, (button) => this.#choose(button));
-    this.#observer = new this.ownerDocument.defaultView.MutationObserver((records) => {
-      if (records.some((record) => record.target !== this || record.type === "childList")) this.#renderOptions();
-    });
-  }
-
-  get value() { return this.getAttribute("value") || ""; }
-  set value(value) { if (this.value !== String(value)) this.setAttribute("value", String(value)); }
-  attributeChangedCallback() { this.#sync(); }
-  connectedCallback() {
-    this.#renderOptions();
-    this.#observer.observe(this, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["value", "label", "disabled"] });
-  }
-  disconnectedCallback() { this.#observer.disconnect(); }
-
-  #renderOptions() {
-    this.#buttons = [...this.querySelectorAll("option")].map((option) => {
-      const button = this.ownerDocument.importNode(this.#template.content, true).firstElementChild;
-      button.value = option.value; button.textContent = option.label; button.disabled = option.disabled;
-      return button;
-    });
-    this.#group.replaceChildren(this.#template, ...this.#buttons);
-    if (!this.hasAttribute("value")) this.value = this.#buttons.find((button) => !button.disabled)?.value || "";
-    this.#sync();
-  }
-
-  #sync() {
-    this.#group.setAttribute("aria-label", this.getAttribute("label") || "View");
-    const active = this.#buttons.find((button) => !button.disabled && button.value === this.value)
-      || this.#buttons.find((button) => !button.disabled);
-    for (const button of this.#buttons) {
-      button.setAttribute("aria-pressed", String(button.value === this.value));
-      button.tabIndex = button === active ? 0 : -1;
-    }
-  }
-
-  #choose(button) {
-    if (!button || button.disabled || button.value === this.value) return;
-    this.value = button.value;
-    this.dispatchEvent(new CustomEvent("value-change", { detail: { value: this.value }, bubbles: true, composed: true }));
-  }
-}
-
-function defineViewSwitcher() {
-  if (!customElements.get("clinker-view-switcher")) customElements.define("clinker-view-switcher", ViewSwitcher);
-}
-
 const [markup$1, css$1] = await Promise.all([
   "<button type=\"button\" data-command=\"focus\">Focus in plot</button>\n<clinker-action-menu label=\"Assign…\" data-menu=\"assign\">\n  <label>Move to <select data-assign-group aria-label=\"Move to group\"></select></label>\n  <button type=\"button\" data-command=\"assign\">Move</button>\n  <button type=\"button\" data-command=\"unassign\">Remove from groups</button>\n  <button type=\"button\" data-command=\"new-group-for-selection\">New group…</button>\n</clinker-action-menu>\n<clinker-action-menu label=\"Edit…\" data-menu=\"edit\">\n  <input data-batch-label placeholder=\"Set label\" aria-label=\"Set label\">\n  <button type=\"button\" data-command=\"batch-label\">Set label</button>\n  <label>Set colour <input type=\"color\" value=\"#888888\" aria-label=\"Set colour\" data-batch-colour></label>\n  <select data-batch-visibility aria-label=\"Set visibility\"><option value=\"\">Visibility…</option><option value=\"show\">Show</option><option value=\"hide\">Hide</option></select>\n  <input type=\"number\" data-batch-identity min=\"0\" max=\"100\" step=\".1\" placeholder=\"Set identity (%)\" aria-label=\"Set identity (%)\">\n  <button type=\"button\" data-command=\"batch-identity\">Set identity</button>\n</clinker-action-menu>\n<clinker-action-menu label=\"Merge…\" data-menu=\"merge\">\n  <select data-merge-target aria-label=\"Group to keep\"></select>\n  <button type=\"button\" data-command=\"merge\">Merge groups</button>\n</clinker-action-menu>\n<clinker-action-menu label=\"Group…\" data-menu=\"group\">\n  <button type=\"button\" data-command=\"view-members\">View member genes</button>\n  <label>Position <input type=\"number\" data-group-position required min=\"1\"></label>\n</clinker-action-menu>\n<clinker-action-menu label=\"Remove…\" data-menu=\"remove\">\n  <button type=\"button\" data-command=\"delete\" class=\"danger\"></button>\n  <button type=\"button\" data-command=\"remove-loci\"></button>\n  <button type=\"button\" data-command=\"remove-clusters\"></button>\n  <button type=\"button\" data-command=\"delete-groups\" title=\"Genes remain in the plot\"></button>\n</clinker-action-menu>\n",
   ":host { display: flex; align-items: center; gap: 6px; color: inherit; font: inherit; }\ninput[type=number] { width: 112px; }\n.danger { border-color: var(--cm-danger,var(--_cm-danger, #e4aaa5)); color: var(--cm-danger,var(--_cm-danger, #b3261e)); background: var(--cm-hover,var(--_cm-hover, #fffafa)); }\n",
@@ -1704,9 +1668,21 @@ function defineRecordActions() {
   if (!customElements.get("clinker-record-actions")) customElements.define("clinker-record-actions", RecordActions);
 }
 
+/** Shared eye glyph for domain visibility controls. */
+function visibilityIcon(document, hidden = false) {
+  const namespace = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(namespace, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true");
+  const eye = document.createElementNS(namespace, "path"); eye.setAttribute("d", "M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z");
+  const pupil = document.createElementNS(namespace, "circle"); pupil.setAttribute("cx", "12"); pupil.setAttribute("cy", "12"); pupil.setAttribute("r", "3");
+  const slash = document.createElementNS(namespace, "path"); slash.setAttribute("d", "M4 4l16 16"); slash.setAttribute("data-visibility-slash", "");
+  if (!hidden) slash.setAttribute("display", "none");
+  svg.append(eye, pupil, slash); return svg;
+}
+
 const [markup, css] = await Promise.all([
-  "<div class=\"cm-ui cm-data-ui cm-data-layout\" part=\"content\">\n<clinker-view-switcher data-kind-picker label=\"Data type\" value=\"groups\">\n  <option value=\"groups\">Groups</option><option value=\"genes\">Genes</option>\n  <option value=\"links\">Links</option><option value=\"annotations\">Annotations</option>\n</clinker-view-switcher>\n<div part=\"toolbar\" data-record-toolbar class=\"cm-editor__toolbar cm-data-toolbar\">\n  <clinker-view-switcher data-gene-view label=\"Gene view\" value=\"tree\" hidden>\n    <option value=\"tree\">By locus</option><option value=\"groups\">By group</option><option value=\"list\">List</option>\n  </clinker-view-switcher>\n  <button type=\"button\" data-command=\"toggle-tree\" hidden>Expand visible</button>\n  <button type=\"button\" data-command=\"new-group\">Create group…</button>\n  <clinker-search-field data-filter label=\"Filter records\" placeholder=\"Search names, labels, loci, or clusters\"></clinker-search-field>\n</div>\n<clinker-annotation-editor embedded hidden></clinker-annotation-editor>\n<div data-record-editor class=\"cm-data-panel\">\n  <div data-record-tools class=\"cm-data-tools\" hidden>\n    <div class=\"cm-editor__member-filter\" data-member-filter hidden>\n      <span>Group: <strong data-member-label></strong></span>\n      <button type=\"button\" data-command=\"clear-member-filter\" aria-label=\"Clear group member filter\" title=\"Clear group member filter\">×</button>\n    </div>\n  </div>\n  <clinker-selection-bar part=\"selection\" class=\"cm-data-meta\"><div slot=\"actions\" class=\"cm-data-actions\"><clinker-record-actions></clinker-record-actions></div></clinker-selection-bar>\n  <div class=\"cm-link-pages\" data-link-pages hidden>\n    <button type=\"button\" data-command=\"previous-link-page\">Previous</button>\n    <span data-link-page-label></span>\n    <button type=\"button\" data-command=\"next-link-page\">Next</button>\n  </div>\n  <clinker-record-table part=\"table\" class=\"cm-editor__table\"></clinker-record-table>\n</div>\n<div data-editor-error class=\"cm-data-error\" role=\"alert\" hidden></div>\n</div>\n",
-  ":host { display:flex; flex:1; min-width:0; min-height:0; }\n.cm-data-layout { display:grid; flex:1; min-width:0; min-height:0; grid-template-columns:auto minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto; grid-template-areas:\"views tools\" \"content content\" \"error error\"; gap:8px; }\n.cm-data-layout > [data-kind-picker] { grid-area:views; align-self:center; }\n.cm-data-layout > [data-record-toolbar] { grid-area:tools; min-width:0; }\n.cm-data-layout > [data-record-editor] { grid-area:content; }\n.cm-data-layout > [data-editor-error] { grid-area:error; }\n.cm-editor__member-filter { display: flex; align-items: center; gap: 6px; color: var(--cm-muted,var(--_cm-muted,#526178)); font-size: 12px; }\n.cm-editor__member-filter button { display: grid; place-items: center; width: 24px; min-height: 24px; padding: 0; border: 0; background: transparent; color: var(--cm-muted,var(--_cm-muted,#64748b)); font-size: 17px; line-height: 1; }\n@media (max-width:700px) {\n  .cm-data-layout { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr) auto; grid-template-areas:\"views\" \"tools\" \"content\" \"error\"; }\n}\n.cm-link-pages { display: flex; gap: 8px; align-items: center; padding: 4px 0; }\n.cm-link-pages[hidden] { display: none; }\n",
+  "<div class=\"cm-ui cm-data-ui cm-data-layout\" part=\"content\">\n<clinker-view-switcher data-kind-picker label=\"Data type\" value=\"groups\">\n  <option value=\"groups\">Groups</option><option value=\"genes\">Genes</option>\n  <option value=\"links\">Links</option><option value=\"domains\">Domains</option><option value=\"features\">Sequence features</option><option value=\"annotations\">Annotations</option>\n</clinker-view-switcher>\n<div part=\"toolbar\" data-record-toolbar class=\"cm-editor__toolbar cm-data-toolbar\">\n  <clinker-view-switcher data-gene-view label=\"Gene view\" value=\"tree\" hidden>\n    <option value=\"tree\">By locus</option><option value=\"groups\">By group</option><option value=\"list\">List</option>\n  </clinker-view-switcher>\n  <button type=\"button\" data-command=\"toggle-tree\" hidden>Expand visible</button>\n  <button type=\"button\" data-domain-expand hidden>Collapse all</button>\n  <button type=\"button\" data-command=\"new-group\">Create group…</button>\n  <clinker-search-field data-filter label=\"Filter records\" placeholder=\"Search names, labels, loci, or clusters\"></clinker-search-field>\n</div>\n<clinker-annotation-editor embedded hidden></clinker-annotation-editor>\n<div data-feature-editor class=\"cm-feature-list\" hidden></div>\n<div data-record-editor class=\"cm-data-panel\">\n  <div data-record-tools class=\"cm-data-tools\" hidden>\n    <div class=\"cm-editor__member-filter\" data-member-filter hidden>\n      <span>Group: <strong data-member-label></strong></span>\n      <button type=\"button\" data-command=\"clear-member-filter\" aria-label=\"Clear group member filter\" title=\"Clear group member filter\">×</button>\n    </div>\n  </div>\n  <clinker-selection-bar part=\"selection\" class=\"cm-data-meta\"><div slot=\"actions\" class=\"cm-data-actions\"><clinker-record-actions></clinker-record-actions></div></clinker-selection-bar>\n  <div class=\"cm-link-pages\" data-link-pages hidden>\n    <button type=\"button\" data-command=\"previous-link-page\">Previous</button>\n    <span data-link-page-label></span>\n    <button type=\"button\" data-command=\"next-link-page\">Next</button>\n  </div>\n  <clinker-record-table part=\"table\" class=\"cm-editor__table\"></clinker-record-table>\n</div>\n<div data-editor-error class=\"cm-data-error\" role=\"alert\" hidden></div>\n</div>\n",
+  ":host { display:flex; flex:1; min-width:0; min-height:0; }\n.cm-data-layout { display:grid; flex:1; min-width:0; min-height:0; grid-template-columns:auto minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto; grid-template-areas:\"views tools\" \"content content\" \"error error\"; gap:8px; }\n.cm-data-layout > [data-kind-picker] { grid-area:views; align-self:center; }\n.cm-data-layout > [data-record-toolbar] { grid-area:tools; min-width:0; }\n.cm-data-layout > [data-record-editor] { grid-area:content; }\n.cm-data-layout > [data-feature-editor] { grid-area:content; min-height:0; display:flex; flex-direction:column; gap:8px; }\n.cm-data-layout > [data-feature-editor][hidden] { display:none; }\n.cm-feature-body { display:flex; flex:1; min-height:0; min-width:0; gap:12px; }\n.cm-feature-inspector { flex:0 0 320px; min-width:0; overflow:auto; padding:12px; border:1px solid var(--cm-border,var(--_cm-border,#cbd3de)); border-radius:6px; background:var(--cm-subtle,var(--_cm-subtle,#f3f6fa)); }\n.cm-feature-editor { display:grid; gap:8px; margin:0; }\n.cm-feature-editor label { display:grid; grid-template-columns:112px minmax(0,1fr); align-items:center; gap:8px; }\n.cm-feature-editor label.cm-feature-type-row { grid-template-columns:72px 32px minmax(0,1fr); }\n.cm-feature-symbol-preview { display:block; width:32px; height:26px; }\n.cm-feature-editor label[hidden] { display:none; }\n.cm-feature-editor-actions { display:flex; gap:6px; flex-wrap:wrap; }\n.cm-feature-table { display:flex; flex:1; min-height:100px; }\n.cm-feature-head, .cm-feature-list-row { display:grid; grid-template-columns:minmax(220px,1.5fr) minmax(120px,1fr) minmax(85px,.7fr) 125px; align-items:center; min-width:600px; }\n.cm-feature-head .cm-data-cell--select { width:auto; min-width:0; text-align:left; padding:0 8px; }\n.cm-feature-list-row > span { padding:0 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }\n.cm-feature-list-row > span:first-child { padding-left:36px; }\n.cm-feature-branch { display:flex; align-items:center; min-width:600px; background:var(--cm-subtle,var(--_cm-subtle,#f3f6fa)); font-weight:550; }\n.cm-feature-toggle { width:28px; height:28px; padding:0; border:0; background:transparent; color:inherit; cursor:pointer; }\n.cm-feature-branch-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }\n.cm-feature-actions { display:flex; gap:4px; }\n.cm-data-layout > [data-editor-error] { grid-area:error; }\n.cm-editor__member-filter { display: flex; align-items: center; gap: 6px; color: var(--cm-muted,var(--_cm-muted,#526178)); font-size: 12px; }\n.cm-editor__member-filter button { display: grid; place-items: center; width: 24px; min-height: 24px; padding: 0; border: 0; background: transparent; color: var(--cm-muted,var(--_cm-muted,#64748b)); font-size: 17px; line-height: 1; }\n@media (max-width:700px) {\n  .cm-data-layout { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr) auto; grid-template-areas:\"views\" \"tools\" \"content\" \"error\"; }\n  .cm-feature-body { flex-direction:column; overflow:auto; }\n  .cm-feature-inspector { flex:0 0 auto; max-height:50%; }\n}\n.cm-link-pages { display: flex; gap: 8px; align-items: center; padding: 4px 0; }\n.cm-link-pages[hidden] { display: none; }\n\n.cm-domain-swatch { display:inline-block; width:0.85em; height:0.85em; margin-right:0.45em; vertical-align:middle; border:1px solid currentColor; }\n\n.cm-domain-head, .cm-domain-branch, .cm-domain-occurrence { display:grid; grid-template-columns:minmax(220px,1.8fr) minmax(110px,1fr) minmax(130px,.7fr) minmax(130px,.7fr) 125px; align-items:center; min-width:715px; }\n.cm-domain-head .cm-data-cell--select { width:auto; min-width:0; text-align:left; padding:0 8px; }\n.cm-domain-branch { background:var(--cm-subtle,var(--_cm-subtle,#f3f6fa)); font-weight:550; }\n.cm-domain-branch > span { padding:0 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }\n.cm-domain-branch > span:first-child { display:flex; align-items:center; padding-left:0; }\n.cm-domain-occurrence > span { padding:0 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }\n.cm-domain-occurrence > span:first-child { display:flex; align-items:center; padding-left:36px; }\n:is(.cm-domain-branch,.cm-domain-occurrence) .cm-feature-branch-label { flex:1; min-width:0; }\n.cm-domain-eye { position:relative; display:grid; place-items:center; flex:0 0 26px; width:26px; height:26px; min-height:0; padding:4px; border:0; border-radius:4px; background:transparent; color:inherit; cursor:pointer; }\n.cm-domain-eye:hover { background:var(--cm-hover,var(--_cm-hover,#e3ecf8)); }\n.cm-domain-eye:focus-visible { outline:2px solid var(--cm-focus-ring,#85b7ff); outline-offset:-2px; }\n.cm-domain-eye svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }\n.cm-domain-eye[data-mixed]::after { content:\"\"; position:absolute; right:2px; bottom:2px; width:5px; height:5px; border-radius:50%; background:var(--cm-accent,var(--_cm-accent,#1677ff)); }\n\n.cm-domain-offset clinker-editable-field { display:block; min-width:0; }\n\n.cm-domain-branch > .cm-domain-colour { display:flex; align-items:center; gap:6px; height:100%; }\n.cm-domain-colour > input[type=color] { flex:0 0 30px; width:30px; height:22px; }\n.cm-domain-colour-mixed { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--cm-muted,var(--_cm-muted,#526178)); font-size:12px; font-weight:400; }\n",
 ]);
 const template = createTemplate(markup);
 
@@ -1724,6 +1700,9 @@ class ClinkerDataPanelElement extends HTMLElementBase {
   #editing = false;
   #pendingEdit = null;
   #kind = "groups";
+  #featureEdit = null;
+  #featureCollapsed = new Set();
+  #domainCollapsed = new Set();
   #geneView = "tree";
   #selected = new RowSelection();
   #table = null;
@@ -1756,6 +1735,7 @@ class ClinkerDataPanelElement extends HTMLElementBase {
   }
 
   disconnectedCallback() {
+    this.#chart?.previewSequenceFeature?.(null);
     this.#unsubscribe?.(); this.#unsubscribe = null;
     this.#table?.reset();
     this.#chart?.highlight?.([], { owner: this });
@@ -1764,6 +1744,7 @@ class ClinkerDataPanelElement extends HTMLElementBase {
   get chart() { return this.#chart; }
   set chart(value) {
     if (value === this.#chart) return;
+    this.#chart?.previewSequenceFeature?.(null);
     this.#unsubscribe?.(); this.#unsubscribe = null;
     this.#table?.cancelHover(); this.#chart?.highlight?.([], { owner: this });
     this.#chart = value || null;
@@ -1835,6 +1816,7 @@ class ClinkerDataPanelElement extends HTMLElementBase {
     });
     this.shadowRoot.addEventListener("value-change", (event) => {
       if (event.target.matches("[data-kind-picker]")) {
+        if (this.#kind === "features") { this.#chart?.previewSequenceFeature?.(null); this.#featureEdit = null; }
         this.#kind = event.detail.value;
         this.#linkPage = 0;
         if (this.#kind !== "genes") this.#memberGroupId = null;
@@ -1942,8 +1924,9 @@ class ClinkerDataPanelElement extends HTMLElementBase {
       this.#annotationEditor?.reset();
       this.#table?.reset();
       this.#selected.clear(); this.#expanded.clear(); this.#memberGroupId = null; this.#linkPage = 0;
+      this.#featureCollapsed.clear(); this.#domainCollapsed.clear();
       this.#initializeExpanded();
-    } else this.#selected.prune(this.#model.existingIds(this.#kind, this.#selected), this.#view().byKey.keys());
+    } else if (this.#kind !== "features" && this.#kind !== "domains") this.#selected.prune(this.#model.existingIds(this.#kind, this.#selected), this.#view().byKey.keys());
     this.#renderData();
   }
 
@@ -1992,16 +1975,27 @@ class ClinkerDataPanelElement extends HTMLElementBase {
     if (!this.isConnected || !this.#table) return;
     this.#table.cancelHover(); this.#highlight();
     const annotations = this.#kind === "annotations";
+    const features = this.#kind === "features", domains = this.#kind === "domains";
     this.shadowRoot.querySelector("[data-kind-picker]").value = this.#kind;
     this.shadowRoot.querySelector("[data-gene-view]").value = this.#geneView;
     this.#annotationEditor.hidden = !annotations;
-    this.shadowRoot.querySelector("[data-record-toolbar]").hidden = annotations;
+    this.shadowRoot.querySelector("[data-record-toolbar]").hidden = annotations || features;
+    this.shadowRoot.querySelector("[data-domain-expand]").hidden = !domains;
+    if (domains) {
+      this.shadowRoot.querySelector("[data-gene-view]").hidden = true;
+      this.shadowRoot.querySelector('[data-command="toggle-tree"]').hidden = true;
+      this.shadowRoot.querySelector('[data-command="new-group"]').hidden = true;
+    }
     this.shadowRoot.querySelector("[data-filter]").value = this.#filter;
     this.shadowRoot.querySelector("[data-filter]").setAttribute("placeholder", {
       groups: "Search group names or subtitles", genes: "Search genes, loci, clusters or groups",
-      links: "Search endpoint names or link labels",
+      links: "Search endpoint names or link labels", domains: "Search domains or genes",
     }[this.#kind] || "Search records");
-    this.shadowRoot.querySelector("[data-record-editor]").hidden = annotations;
+    this.shadowRoot.querySelector("[data-record-editor]").hidden = annotations || features || domains;
+    const featurePanel = this.shadowRoot.querySelector("[data-feature-editor]");
+    featurePanel.hidden = !features && !domains;
+    if (domains) { this.#renderDomains(featurePanel); return; }
+    if (features) { this.#renderFeatures(featurePanel); return; }
     if (annotations) {
       this.#table?.reset();
       this.#annotationEditor.state = { data: this.#chart?.data?.() || { clusters: [] }, annotationApi: { ANNOTATION_PALETTES, resolveAnnotationScale }, clusters: this.#model.data?.clusters || [],
@@ -2050,6 +2044,187 @@ class ClinkerDataPanelElement extends HTMLElementBase {
     const parentRemoval = this.#kind === "genes" && this.#geneView === "tree" && this.#chart?.remove;
     this.#actions.state = { kind: this.#kind, count: this.#selected.size, groups: this.#selectedGroups(), allGroups: data.groups,
       loci: parentRemoval ? this.#model.selectedParents("loci", this.#selected) : [], clusters: parentRemoval ? this.#model.selectedParents("clusters", this.#selected) : [] };
+  }
+
+  #renderDomains(panel) {
+    panel.replaceChildren();
+    const data = this.#chart?.data();
+    if (!data) { panel.textContent = "No chart attached."; return; }
+    const coloursForData = domainColourMap(data);
+    const colourFor = (domain) => domainColour(domain, coloursForData);
+    const groups = new Map();
+    for (const cluster of data.clusters) for (const locus of cluster.loci) for (const gene of locus.genes) {
+      for (const [index, domain] of (gene.domains || []).entries()) {
+        const key = JSON.stringify(domain.accession ? ["accession", domain.accession] : domain.name ? ["name", domain.name] : ["anonymous", gene.uid, index]);
+        if (!groups.has(key)) groups.set(key, { key, domain, occurrences: [] });
+        groups.get(key).occurrences.push({ cluster, locus, gene, domain, index });
+      }
+    }
+    const expand = this.shadowRoot.querySelector("[data-domain-expand]");
+    const body = this.ownerDocument.createElement("div"); body.className = "cm-feature-body"; panel.append(body);
+    const table = this.ownerDocument.createElement("clinker-data-table"), head = this.ownerDocument.createElement("div"), rows = this.ownerDocument.createElement("div");
+    table.className = "cm-feature-table"; table.setAttribute("role", "region"); table.setAttribute("aria-label", "Domains");
+    head.slot = "header"; head.className = "cm-data-head cm-domain-head"; table.append(head, rows); body.append(table);
+    table.header = { columns: ["Domain / gene", "Accession", "Start (0-based nt)", "End (exclusive nt)", "Colour"].map((label) => ({ label })), sort: null };
+    const cell = (row, value) => { const element = this.ownerDocument.createElement("span"); element.className = "cm-data-cell"; element.textContent = value; row.append(element); return element; };
+    const visibilityButton = (hidden, label, action, mixed = false) => {
+      const button = this.ownerDocument.createElement("button"); button.type = "button"; button.className = "cm-domain-eye";
+      button.setAttribute("aria-label", `${hidden ? "Show" : "Hide"} ${label}`);
+      button.title = mixed ? `Some occurrences are hidden; hide all ${label}` : `${hidden ? "Show" : "Hide"} ${label}`;
+      if (mixed) button.dataset.mixed = "";
+      button.append(visibilityIcon(this.ownerDocument, hidden)); button.onclick = action; return button;
+    };
+    const update = (row, entry) => {
+      row.replaceChildren(); const { group, occurrence } = entry;
+      if (!occurrence) {
+        const { domain } = group, colours = new Set(group.occurrences.map(({ domain }) => colourFor(domain)));
+        const names = new Set(group.occurrences.map(({ domain }) => domain.name).filter(Boolean));
+        row.className = "cm-data-row cm-domain-branch";
+        const first = cell(row, ""), toggle = this.ownerDocument.createElement("button"); toggle.type = "button"; toggle.className = "cm-feature-toggle";
+        toggle.textContent = entry.open ? "▾" : "▸"; toggle.disabled = Boolean(this.#filter.trim());
+        toggle.setAttribute("aria-label", `${entry.open ? "Collapse" : "Expand"} ${domain.name || domain.accession || "domain"}`); toggle.setAttribute("aria-expanded", String(entry.open));
+        toggle.onclick = () => { if (this.#domainCollapsed.has(group.key)) this.#domainCollapsed.delete(group.key); else this.#domainCollapsed.add(group.key); refresh(); };
+        const title = this.ownerDocument.createElement("span"); title.className = "cm-feature-branch-label";
+        title.textContent = `${domain.name || domain.accession || "Domain"}${names.size > 1 ? " (names vary)" : ""} (${entry.count})`; first.append(toggle, title);
+        const hidden = group.occurrences.every(({ domain }) => domain.hidden);
+        const mixed = !hidden && group.occurrences.some(({ domain }) => domain.hidden);
+        first.append(visibilityButton(hidden, domain.name || domain.accession || "domain", () => this.#runEdit(() => this.#chart.patch(group.occurrences.map(({ gene, index }) => ({ type: "domains.update", geneId: gene.uid, index, changes: { hidden: !hidden } })))), mixed));
+        cell(row, domain.accession || "—"); cell(row, "—"); cell(row, "—");
+        const colour = cell(row, ""); colour.classList.add("cm-domain-colour");
+        const input = this.ownerDocument.createElement("input"); input.type = "color"; input.className = "cm-field";
+        input.value = colourHex(colourFor(domain)); input.setAttribute("aria-label", `Colour for ${domain.name || domain.accession || "domain"}`);
+        if (colours.size > 1) input.title = "Mixed colours; choosing a colour applies it to every occurrence";
+        input.onchange = () => this.#runEdit(() => this.#chart.patch([{ type: "domains.recolour", colour: input.value,
+          targets: group.occurrences.map(({ gene, index }) => ({ geneId: gene.uid, index })) }]));
+        colour.append(input);
+        if (colours.size > 1) {
+          const mixed = this.ownerDocument.createElement("span"); mixed.className = "cm-domain-colour-mixed"; mixed.textContent = "Mixed";
+          colour.append(mixed);
+        }
+        return row;
+      }
+      const { cluster, locus, gene, domain } = occurrence;
+      row.className = "cm-data-row cm-domain-occurrence";
+      const geneCell = cell(row, "");
+      const geneName = this.ownerDocument.createElement("span"); geneName.className = "cm-feature-branch-label";
+      geneName.textContent = `${cluster.name || cluster.uid} / ${locus.name || locus.uid} / ${gene.name || gene.uid}`; geneCell.append(geneName);
+      geneCell.append(visibilityButton(Boolean(domain.hidden), `${domain.name || domain.accession || "domain"} in ${gene.name || gene.uid} (${cluster.name || cluster.uid} / ${locus.name || locus.uid})`, () => this.#runEdit(() => this.#chart.patch([{ type: "domains.update", geneId: gene.uid, index: occurrence.index, changes: { hidden: !domain.hidden } }]))));
+      cell(row, domain.name && domain.name !== group.domain.name ? domain.name : "—");
+      for (const key of ["start", "end"]) {
+        const offsets = cell(row, ""); offsets.classList.add("cm-domain-offset");
+        const field = this.ownerDocument.createElement("clinker-editable-field");
+        field.setAttribute("label", `${key === "start" ? "Start" : "End"} offset for ${domain.name || domain.accession || "domain"} in ${gene.name || gene.uid}`);
+        field.setAttribute("type", "number"); field.setAttribute("min", "0"); field.setAttribute("max", String((gene.bio || gene).end - (gene.bio || gene).start)); field.setAttribute("step", "1"); field.setAttribute("required", "");
+        field.value = domain[key];
+        field.addEventListener("value-commit", (event) => {
+          const accepted = this.#apply({ type: "domains.update", geneId: gene.uid, index: occurrence.index, changes: { [key]: Number(event.detail.value) } });
+          if (!accepted) { field.setCustomValidity("Enter a valid offset within the gene and interval."); event.preventDefault(); }
+        });
+        offsets.append(field);
+      }
+      cell(row, colourFor(domain) !== colourFor(group.domain) ? colourFor(domain) : "—");
+      return row;
+    };
+    table.renderer = { container: rows, key: ({ group, occurrence }) => JSON.stringify([group.key, occurrence ? occurrence.gene.uid : null, occurrence?.index]),
+      createRow: (entry) => update(this.ownerDocument.createElement("div"), entry), updateRow: update, headerHeight: () => head.offsetHeight };
+    const projection = () => {
+      const needle = this.#filter.trim().toLowerCase(), result = [], branches = [];
+      const contains = (...values) => values.some((value) => String(value ?? "").toLowerCase().includes(needle));
+      for (const group of groups.values()) {
+        const parent = needle && contains(group.domain.name, group.domain.accession);
+        const matches = group.occurrences.filter(({ cluster, locus, gene, domain }) => !needle || parent || contains(cluster.name, cluster.uid, locus.name, locus.uid, gene.name, gene.uid, domain.name, domain.accession));
+        if (!matches.length) continue;
+        const open = Boolean(needle) || !this.#domainCollapsed.has(group.key);
+        branches.push(group); result.push({ group, open, count: matches.length });
+        if (open) for (const occurrence of matches) result.push({ group, occurrence });
+      }
+      return { result, branches };
+    };
+    const refresh = () => { const { result, branches } = projection(); table.rows = result;
+      expand.textContent = branches.some(({ key }) => this.#domainCollapsed.has(key)) ? "Expand visible" : "Collapse visible";
+      expand.disabled = !branches.length || Boolean(this.#filter.trim()); };
+    expand.onclick = () => { const { branches } = projection(), open = branches.some(({ key }) => this.#domainCollapsed.has(key));
+      for (const { key } of branches) { if (open) this.#domainCollapsed.delete(key); else this.#domainCollapsed.add(key); } refresh(); };
+    refresh();
+  }
+
+  #renderFeatures(panel) {
+    panel.replaceChildren();
+    const chart = this.#chart, data = chart?.data();
+    if (!data) { panel.textContent = "No chart attached."; return; }
+    const loci = data.clusters.flatMap((cluster) => cluster.loci.map((locus) => ({ cluster, locus })));
+    const toolbar = this.ownerDocument.createElement("div"); toolbar.className = "cm-editor__toolbar"; panel.append(toolbar);
+    const add = this.ownerDocument.createElement("button"); add.textContent = "Add sequence feature"; add.disabled = !loci.length;
+    add.onclick = () => { chart.previewSequenceFeature(null); this.#featureEdit = createSequenceFeature(chart, loci[0].locus.uid); this.#renderFeatures(panel); }; toolbar.append(add);
+    const place = this.ownerDocument.createElement("button"); place.textContent = "Place on plot";
+    place.disabled = !loci.length || chart.config().plot.scaleGenes === false;
+    if (place.disabled) place.title = "Enable scaled genes to place sequence features.";
+    place.onclick = () => { chart.previewSequenceFeature(null); chart.placeSequenceFeature(place); }; toolbar.append(place);
+    const body = this.ownerDocument.createElement("div"); body.className = "cm-feature-body"; panel.append(body);
+    if (this.#featureEdit) {
+      const inspector = this.ownerDocument.createElement("aside"); inspector.className = "cm-feature-inspector"; body.append(inspector);
+      inspector.append(featureEditor({ chart, document: this.ownerDocument, ...this.#featureEdit,
+        onCommit: (action) => {
+          this.#editing = true;
+          try { action(); } finally { this.#editing = false; }
+          const entry = loci.find(({ locus }) => locus.uid === this.#featureEdit?.locusId);
+          const feature = entry?.locus.features?.find((item) => item.uid === this.#featureEdit?.featureId);
+          const row = feature && [...panel.querySelectorAll(".cm-feature-list-row")].find((node) => node.dataset.featureId === String(feature.uid));
+          if (row) update(row, { ...entry, feature });
+        },
+        onDone: () => { this.#featureEdit = null; this.#refreshData(); } }));
+    }
+    const table = this.ownerDocument.createElement("clinker-data-table"), head = this.ownerDocument.createElement("div"), rows = this.ownerDocument.createElement("div");
+    table.className = "cm-feature-table"; table.setAttribute("role", "region"); table.setAttribute("aria-label", "Sequence features");
+    head.slot = "header"; head.className = "cm-data-head cm-feature-head"; table.append(head, rows); body.append(table);
+    table.header = { columns: ["Locus / feature", "Type", "Position", "Actions"].map((label) => ({ label })), sort: null };
+    const update = (row, { cluster, locus, feature, count, open }) => {
+      row.replaceChildren();
+      if (!feature) {
+        delete row.dataset.featureId; row.className = "cm-data-row cm-feature-branch";
+        const toggle = this.ownerDocument.createElement("button"); toggle.type = "button";
+        toggle.className = "cm-feature-toggle"; toggle.textContent = open ? "▾" : "▸";
+        toggle.disabled = Boolean(filter.value.trim());
+        toggle.setAttribute("aria-label", `${open ? "Collapse" : "Expand"} ${cluster.name || cluster.uid} / ${locus.name || locus.uid}`);
+        toggle.setAttribute("aria-expanded", String(open));
+        toggle.onclick = () => { if (this.#featureCollapsed.has(locus.uid)) this.#featureCollapsed.delete(locus.uid); else this.#featureCollapsed.add(locus.uid); refreshRows(); };
+        const title = this.ownerDocument.createElement("span"); title.className = "cm-feature-branch-label";
+        title.textContent = `${cluster.name || cluster.uid} / ${locus.name || locus.uid} (${count})`;
+        row.append(toggle, title); return row;
+      }
+      row.dataset.featureId = String(feature.uid); row.className = "cm-data-row cm-feature-list-row";
+      for (const text of [feature.name || feature.role.replaceAll("_", " "), feature.role.replaceAll("_", " "),
+        feature.start === feature.end ? feature.start : `${feature.start}–${feature.end}`]) {
+        const cell = this.ownerDocument.createElement("span"); cell.className = "cm-data-cell"; cell.textContent = text; row.append(cell);
+      }
+      const actions = this.ownerDocument.createElement("div"); actions.className = "cm-feature-actions";
+      const edit = this.ownerDocument.createElement("button"); edit.textContent = "Edit"; edit.setAttribute("aria-label", `Edit ${feature.name || feature.role}`);
+      edit.onclick = () => { chart.previewSequenceFeature(null); this.#featureEdit = { locusId: locus.uid, featureId: feature.uid }; this.#renderFeatures(panel); };
+      const remove = this.ownerDocument.createElement("button"); remove.textContent = "Delete"; remove.setAttribute("aria-label", `Delete ${feature.name || feature.role}`);
+      remove.onclick = () => chart.patch([{ type: "features.set", locusId: locus.uid, features: locus.features.filter((entry) => entry.uid !== feature.uid) }]);
+      actions.append(edit, remove); row.append(actions); return row;
+    };
+    table.renderer = { container: rows, key: ({ type, locus, feature }) => JSON.stringify([type, feature ? feature.uid : locus.uid]),
+      createRow: (entry) => { const row = this.ownerDocument.createElement("div"); row.className = "cm-data-row cm-feature-list-row"; return update(row, entry); },
+      updateRow: update, headerHeight: () => head.offsetHeight };
+    const filter = this.ownerDocument.createElement("input"); filter.type = "search"; filter.placeholder = "Search sequence features";
+    filter.setAttribute("aria-label", "Search sequence features");
+    const expand = this.ownerDocument.createElement("button"); expand.type = "button";
+    const refreshRows = () => {
+      const projection = featureTreeRows(loci, { collapsed: this.#featureCollapsed, filter: filter.value });
+      table.rows = projection.rows;
+      const hasCollapsed = projection.branches.some(({ locus }) => this.#featureCollapsed.has(locus.uid));
+      expand.textContent = hasCollapsed ? "Expand visible" : "Collapse visible";
+      expand.disabled = !projection.branches.length || Boolean(filter.value.trim());
+    };
+    expand.onclick = () => {
+      const branches = featureTreeRows(loci, { collapsed: this.#featureCollapsed }).branches;
+      const expandAll = branches.some(({ locus }) => this.#featureCollapsed.has(locus.uid));
+      for (const { locus } of branches) { if (expandAll) this.#featureCollapsed.delete(locus.uid); else this.#featureCollapsed.add(locus.uid); }
+      refreshRows();
+    };
+    filter.oninput = refreshRows;
+    toolbar.append(expand, filter); refreshRows();
   }
 
   #selectedGroups() {
@@ -2112,4 +2287,4 @@ function defineDataPanel() {
   if (!customElements.get("clinker-data-panel")) customElements.define("clinker-data-panel", ClinkerDataPanelElement);
 }
 
-export { bindOptionButtons as b, defineDataPanel as d };
+export { defineDataPanel as d };

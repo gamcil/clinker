@@ -1,6 +1,6 @@
-import { i as installDataEditorStyle, a as installStyle, h as defineAnnotationDataForm, j as createAnnotationPanel, f as defineAnnotationEditor } from './editor/annotation-editor-9c5a7f57.mjs';
-import { i as createActionRunner, g as colourHex, k as createControls, n as classifyControl } from './editor/search-field-9dade32f.mjs';
-import { d as defineAppearancePanel } from './editor/appearance-panel-9146cbba.mjs';
+import { i as installDataEditorStyle, a as installStyle, h as createSequenceFeature, j as featureEditor, s as sbolFeatureGlyphs, k as defineAnnotationDataForm, l as createAnnotationPanel, f as defineAnnotationEditor } from './editor/editor-263bfcf3.mjs';
+import { j as createActionRunner, h as colourHex, p as createControls, o as classifyControl } from './editor/trimIndicators-44f1c5f6.mjs';
+import { d as defineAppearancePanel } from './editor/appearance-panel-eacacca2.mjs';
 
 /** Test world bounds after applying a preview translation. */
 
@@ -179,24 +179,22 @@ function createAnnotationControls({ getData, patch, document, panelUids, annotat
   return { node, update() { if (!applying) render(); } };
 }
 
-const css$1 = ".cm-annotation-ui { position:fixed; z-index:4; box-sizing:border-box; --_cm-control-height:26px; --_cm-control-padding:3px 7px; --_cm-control-radius:4px; color:var(--cm-foreground,var(--_cm-foreground,#273444)); font-size:12px; line-height:1.3; }\n.cm-annotation-selected { z-index:3; }\n.cm-annotation-ui[hidden] { display:none!important; }\n.cm-annotation-frame, .cm-plot-edit-frame { pointer-events:none; border:0; background:transparent; }\n.cm-annotation-selected { pointer-events:none; border:1px solid var(--cm-accent,var(--_cm-accent)); border-radius:4px; background:rgba(22,119,255,.025); }\n:is(.cm-annotation-frame,.cm-plot-edit-frame) button { position:absolute; right:0; top:-28px; width:max-content; white-space:nowrap; pointer-events:auto; }\n:is(.cm-annotation-frame:not(.cm-annotation-add),.cm-plot-edit-frame)::before { content:\"\"; position:absolute; top:-28px; right:0; width:var(--cm-edit-button-width,48px); height:28px; pointer-events:auto; }\n.cm-annotation-add { background:transparent; }\n.cm-annotation-add button { top:50%; right:50%; transform:translate(50%,-50%); font-size:22px; width:32px; height:32px; }\n.cm-annotation-actions { display:flex; gap:5px; border-top:1px solid var(--cm-border,var(--_cm-border,#e5e9ef)); margin-top:8px; padding-top:8px; }\n.cm-annotation-menu p { font-size:11px; color:var(--cm-muted,var(--_cm-muted,#607086)); }\n:is(.cm-annotation-menu,.cm-plot-edit-menu) { z-index:5; width:280px; max-width:calc(100vw - 16px); max-height:calc(100vh - 16px); overflow:auto; }\n:is(.cm-annotation-menu,.cm-plot-edit-menu) header { display:flex; align-items:center; gap:8px; margin-bottom:6px; }\n:is(.cm-annotation-menu,.cm-plot-edit-menu) header strong { flex:1; min-width:0; overflow-wrap:anywhere; }\n:is(.cm-annotation-menu,.cm-plot-edit-menu) header button { min-width:24px; padding:0; }\n.cm-annotation-menu fieldset { margin:0; padding:0; border:0; min-width:0; }\n.cm-annotation-menu legend { display:none; }\n.cm-annotation-menu label { display:flex; gap:6px; align-items:center; margin:5px 0; }\n.cm-annotation-menu label > span { flex:1; min-width:0; overflow-wrap:anywhere; }\n.cm-annotation-menu input[type=number] { width:72px; }\n.cm-annotation-menu input[type=text],.cm-annotation-menu select { width:132px; }\n.cm-annotation-menu input[type=color] { width:28px; height:22px; padding:0; border:0; background:transparent; }\n.cm-annotation-menu input[type=checkbox] { width:13px; height:13px; margin:0; }\n.cm-annotation-menu details:not(.cm-annotation-data-editor *) { border-top:1px solid var(--cm-border,var(--_cm-border,#e5e9ef)); margin-top:8px; }\n.cm-annotation-menu [data-annotation-error] { color:var(--cm-danger,var(--_cm-danger,#b42318)); }\n.cm-annotation-gradient { height:12px; border:1px solid var(--cm-border,var(--_cm-border,#cbd3de)); border-radius:3px; margin:6px 0; }\n.cm-annotation-range { display:flex; gap:6px; align-items:center; }\n.cm-annotation-range label:first-child { flex:1; }\n.cm-annotation-range label:first-child select { width:78px; }\n.cm-annotation-range label:not(:first-child) > span { display:none; }\n.cm-annotation-range input[type=number] { width:60px; }\n.cm-annotation-menu--data { --_cm-control-height:30px; --_cm-control-padding:4px 8px; --_cm-control-radius:6px; width:760px; display:flex; flex-direction:column; height:min(600px,calc(100vh - 16px)); box-sizing:border-box; }\n.cm-annotation-menu--data > .cm-annotation-data-editor { flex:1; min-height:0; }\n.cm-annotation-hidden { border:1px solid var(--cm-border,var(--_cm-border,#cbd3de)); border-radius:4px; padding:3px 6px; background:var(--cm-surface,var(--_cm-surface,#fff)); cursor:pointer; }\n.cm-annotation-menu .cm-annotation-restore { display:block; width:100%; margin:5px 0; text-align:left; }\n.annotation-tooltip { position:fixed; pointer-events:none; z-index:6; max-width:300px; padding:8px 10px; border:1px solid var(--cm-border,var(--_cm-border)); border-radius:4px; background:var(--cm-surface,var(--_cm-surface)); box-shadow:0 2px 8px rgba(0,0,0,.15); color:var(--cm-foreground,var(--_cm-foreground)); font-size:12px; line-height:1.5; overflow-wrap:anywhere; }\n\n.cm-annotation-selection { margin-bottom:8px; }\n.cm-annotation-selection > label { margin-left:6px; }\n.cm-annotation-controls [data-mixed-label] { color:var(--cm-muted,var(--_cm-muted)); }\n.cm-plot-edit-menu header { padding-bottom:6px; border-bottom:1px solid var(--cm-border,var(--_cm-border,#e5e9ef)); }\n.cm-plot-edit-menu clinker-appearance-panel { display:block; }\n\n.cm-plot-edit-description { margin:0 0 8px; color:var(--cm-muted,var(--_cm-muted,#687586)); font-size:11px; }\n";
+const css$1 = ".cm-annotation-ui { position:fixed; z-index:4; box-sizing:border-box; --_cm-control-height:26px; --_cm-control-padding:3px 7px; --_cm-control-radius:4px; color:var(--cm-foreground,var(--_cm-foreground,#273444)); font-size:12px; line-height:1.3; }\n.cm-annotation-selected { z-index:3; }\n.cm-annotation-ui[hidden] { display:none!important; }\n.cm-annotation-frame, .cm-plot-edit-frame { pointer-events:none; border:0; background:transparent; }\n.cm-annotation-selected { pointer-events:none; border:1px solid var(--cm-accent,var(--_cm-accent)); border-radius:4px; background:rgba(22,119,255,.025); }\n:is(.cm-annotation-frame,.cm-plot-edit-frame) button { position:absolute; right:0; top:-28px; width:max-content; white-space:nowrap; pointer-events:auto; }\n:is(.cm-annotation-frame:not(.cm-annotation-add),.cm-plot-edit-frame)::before { content:\"\"; position:absolute; top:-28px; right:0; width:var(--cm-edit-button-width,48px); height:28px; pointer-events:auto; }\n.cm-annotation-add { background:transparent; }\n.cm-annotation-add button { top:50%; right:50%; transform:translate(50%,-50%); font-size:22px; width:32px; height:32px; }\n.cm-annotation-actions { display:flex; gap:5px; border-top:1px solid var(--cm-border,var(--_cm-border,#e5e9ef)); margin-top:8px; padding-top:8px; }\n.cm-annotation-menu p { font-size:11px; color:var(--cm-muted,var(--_cm-muted,#607086)); }\n:is(.cm-annotation-menu,.cm-plot-edit-menu) { z-index:5; width:280px; max-width:calc(100vw - 16px); max-height:calc(100vh - 16px); overflow:auto; }\n.cm-plot-edit-menu:has(clinker-appearance-panel[data-multi-section]) { width:360px; }\n:is(.cm-annotation-menu,.cm-plot-edit-menu) header { display:flex; align-items:center; gap:8px; margin-bottom:6px; }\n:is(.cm-annotation-menu,.cm-plot-edit-menu) header strong { flex:1; min-width:0; overflow-wrap:anywhere; }\n:is(.cm-annotation-menu,.cm-plot-edit-menu) header button { min-width:24px; padding:0; }\n.cm-annotation-menu fieldset { margin:0; padding:0; border:0; min-width:0; }\n.cm-annotation-menu legend { display:none; }\n.cm-annotation-menu label { display:flex; gap:6px; align-items:center; margin:5px 0; }\n.cm-annotation-menu label > span { flex:1; min-width:0; overflow-wrap:anywhere; }\n.cm-annotation-menu input[type=number] { width:72px; }\n.cm-annotation-menu input[type=text],.cm-annotation-menu select { width:132px; }\n.cm-annotation-menu input[type=color] { width:28px; height:22px; padding:0; border:0; background:transparent; }\n.cm-annotation-menu input[type=checkbox] { width:13px; height:13px; margin:0; }\n.cm-annotation-menu details:not(.cm-annotation-data-editor *) { border-top:1px solid var(--cm-border,var(--_cm-border,#e5e9ef)); margin-top:8px; }\n.cm-annotation-menu [data-annotation-error] { color:var(--cm-danger,var(--_cm-danger,#b42318)); }\n.cm-annotation-gradient { height:12px; border:1px solid var(--cm-border,var(--_cm-border,#cbd3de)); border-radius:3px; margin:6px 0; }\n.cm-annotation-range { display:flex; gap:6px; align-items:center; }\n.cm-annotation-range label:first-child { flex:1; }\n.cm-annotation-range label:first-child select { width:78px; }\n.cm-annotation-range label:not(:first-child) > span { display:none; }\n.cm-annotation-range input[type=number] { width:60px; }\n.cm-annotation-menu--data { --_cm-control-height:30px; --_cm-control-padding:4px 8px; --_cm-control-radius:6px; width:760px; display:flex; flex-direction:column; height:min(600px,calc(100vh - 16px)); box-sizing:border-box; }\n.cm-annotation-menu--data > .cm-annotation-data-editor { flex:1; min-height:0; }\n.cm-annotation-hidden { border:1px solid var(--cm-border,var(--_cm-border,#cbd3de)); border-radius:4px; padding:3px 6px; background:var(--cm-surface,var(--_cm-surface,#fff)); cursor:pointer; }\n.cm-annotation-menu .cm-annotation-restore { display:block; width:100%; margin:5px 0; text-align:left; }\n.annotation-tooltip { position:fixed; pointer-events:none; z-index:6; max-width:300px; padding:8px 10px; border:1px solid var(--cm-border,var(--_cm-border)); border-radius:4px; background:var(--cm-surface,var(--_cm-surface)); box-shadow:0 2px 8px rgba(0,0,0,.15); color:var(--cm-foreground,var(--_cm-foreground)); font-size:12px; line-height:1.5; overflow-wrap:anywhere; }\n\n.cm-annotation-selection { margin-bottom:8px; }\n.cm-annotation-selection > label { margin-left:6px; }\n.cm-annotation-controls [data-mixed-label] { color:var(--cm-muted,var(--_cm-muted)); }\n.cm-plot-edit-menu header { padding-bottom:6px; border-bottom:1px solid var(--cm-border,var(--_cm-border,#e5e9ef)); }\n.cm-plot-edit-menu:has(clinker-appearance-panel:not([data-multi-section])) header { padding-bottom:0; border-bottom:0; }\n.cm-plot-edit-menu { padding:8px; }\n.cm-plot-edit-menu clinker-appearance-panel { display:block; }\n\n.cm-feature-editor { display: grid; gap: 8px; min-width: 260px; }\n.cm-feature-editor label { display: grid; grid-template-columns: 115px minmax(0,1fr); align-items: center; gap: 8px; }\n.cm-feature-editor label.cm-feature-type-row { grid-template-columns: 75px 32px minmax(0,1fr); }\n.cm-feature-symbol-preview { display:block; width:32px; height:26px; }\n.cm-feature-editor label[hidden] { display:none; }\n.cm-feature-editor-actions { display:flex; gap:6px; flex-wrap:wrap; }\n.cm-feature-editor [role=\"alert\"]:empty { display: none; }\n.cm-feature-move-handle { position:fixed; z-index:20; transform:translate(-50%,-50%); width:25px; height:25px; padding:0; border:1px solid var(--cm-border,var(--_cm-border,#718096)); border-radius:50%; background:var(--cm-surface,var(--_cm-surface,#fff)); color:var(--cm-foreground,var(--_cm-foreground,#273444)); box-shadow:0 1px 4px #0004; cursor:ew-resize; touch-action:none; }\n.cm-feature-move-handle[hidden] { display:none; }\n";
 const targets = [
-  { key: "scaleBar", label: "Scale bar", section: "scale-bars", prefix: "scaleBar.", description: "These settings apply to the base-pair scale; its styling is also used by the tree scale." },
-  { key: "colourBar", label: "Identity scale", section: "scale-bars", prefix: "colourBar.", description: "These settings apply to the figure’s identity scale." },
-  { key: "legend", label: "Legend", section: "legend", description: "These settings apply to the whole legend." },
-  { key: "tree", label: "Tree", section: "tree", description: "These settings apply to the whole tree." },
+  { key: "scaleBar", label: "Scale bar", section: "scale-bars", prefix: "scaleBar." },
+  { key: "colourBar", label: "Identity scale", section: "scale-bars", prefix: "colourBar." },
+  { key: "legend", label: "Legend", section: "legend" },
+  { key: "tree", label: "Tree", section: "tree" },
 ];
 
 const labelTarget = {
   label: "Cluster labels", section: "clusters-loci",
   paths: ["cluster.alignLabels", "cluster.labelAlignment", "cluster.hideLocusLabels", "cluster.hideLocusCoordinates",
     "cluster.nameFontSize", "cluster.lociFontSize"],
-  description: "These settings apply to all cluster labels.",
 };
 const plotTarget = {
   key: "plot", label: "Plot", sections: ["plot", "plot-navigation", "clusters-loci", "genes", "links"],
-  paths: ["plot.", "cluster.spacing", "locus.", "gene.", "link."],
-  description: "These settings apply to all clusters in the figure.",
+  paths: ["plot.", "cluster.spacing", "locus.", "gene.", "feature.", "link."],
 };
 
 /** Shared renderer-independent direct editing for figure decorations. */
@@ -212,12 +210,41 @@ function createPlotOverlay({ container, chart }) {
   classifyControl(edit); edit.setAttribute("aria-haspopup", "dialog"); frame.append(edit);
   const menu = make("div", "cm-ui cm-data-ui cm-popover cm-annotation-ui cm-plot-edit-menu");
   menu.hidden = true; menu.setAttribute("role", "dialog");
-  let context = null, surface = null, active = null, current = null, opener = null, anchor = null, cache = null, timer = null;
+  const handle = make("button", "cm-feature-move-handle");
+  handle.type = "button"; handle.textContent = "↔"; handle.hidden = true;
+  handle.setAttribute("aria-label", "Move sequence feature"); handle.title = "Drag to move; press Escape to cancel";
+  let context = null, surface = null, active = null, current = null, opener = null, anchor = null, cache = null, timer = null, placing = false;
+  let selectedFeature = null, featureDrag = null;
+  const locateHandle = (locus, feature, delta = 0) => {
+    if (!surface || !locus || !feature) { handle.hidden = true; return; }
+    const camera = context.getCamera(), rect = surface.getBoundingClientRect(), bio = locus.source.bio || locus.source, state = locus.state;
+    const midpoint = (feature.start + feature.end) / 2 - bio.start;
+    const display = state.flipped ? bio.end - bio.start - midpoint : midpoint;
+    const x = locus.worldStart + (display - state.start) / (state.end - state.start) * (locus.worldEnd - locus.worldStart);
+    const size = chart.config().feature.size * (chart.config().gene.shape.bodyHeight + 2 * chart.config().gene.shape.tipHeight) / 22;
+    handle.style.left = `${rect.left + camera.x + (x + delta) * camera.k}px`;
+    const above = feature.role === "position_marker" && feature.markerSide !== "below" ? Math.max(14, (feature.markerHeight ?? 10) + (feature.name ? 14 : 4)) : 14;
+    handle.style.top = `${rect.top + camera.y + (locus.y + locus.track.y - above * size) * camera.k - 17}px`;
+    handle.hidden = false;
+  };
   const positionMenu = () => {
     if (!active || !anchor || menu.hidden) return;
     const rect = menu.getBoundingClientRect();
-    menu.style.left = `${Math.max(8, Math.min(anchor.right + 8, win.innerWidth - rect.width - 8))}px`;
-    menu.style.top = `${Math.max(8, Math.min(anchor.top, win.innerHeight - rect.height - 8))}px`;
+    let left = anchor.right + 8;
+    let top = anchor.top;
+    if (active.key === "feature") {
+      left = anchor.left;
+      if (anchor.bottom + 8 + rect.height <= win.innerHeight - 8) top = anchor.bottom + 8;
+      else if (anchor.top - 8 - rect.height >= 8) top = anchor.top - 8 - rect.height;
+      else {
+        // If neither vertical side fits, leave the glyph accessible from the
+        // roomier horizontal side rather than covering it where possible.
+        left = anchor.right + 8;
+        if (left + rect.width > win.innerWidth - 8 && anchor.left >= win.innerWidth - anchor.right) left = anchor.left - rect.width - 8;
+      }
+    }
+    menu.style.left = `${Math.max(8, Math.min(left, win.innerWidth - rect.width - 8))}px`;
+    menu.style.top = `${Math.max(8, Math.min(top, win.innerHeight - rect.height - 8))}px`;
   };
   const menuObserver = win.ResizeObserver ? new win.ResizeObserver(positionMenu) : null;
   menuObserver?.observe(menu);
@@ -225,7 +252,9 @@ function createPlotOverlay({ container, chart }) {
   const scheduleHide = () => { clearTimeout(timer); timer = setTimeout(hide, 250); };
   const close = (focus = false) => {
     const hadMenu = Boolean(active);
-    active = null; menu.hidden = true; menu.replaceChildren(); frame.hidden = true; current = null;
+    chart.previewSequenceFeature(null);
+    featureDrag = null; selectedFeature = null; handle.hidden = true;
+    active = null; placing = false; menu.hidden = true; menu.replaceChildren(); frame.hidden = true; current = null;
     if (focus && hadMenu) (opener?.isConnected ? opener : surface)?.focus?.({ preventScroll: true });
     opener = null; anchor = null;
   };
@@ -266,10 +295,6 @@ function createPlotOverlay({ container, chart }) {
     title.textContent = `${active.label} settings`; closeButton.type = "button"; closeButton.textContent = "×";
     closeButton.setAttribute("aria-label", "Close plot settings"); classifyControl(closeButton); closeButton.onclick = () => close(true);
     header.append(title, closeButton); menu.append(header);
-    if (active.description) {
-      const description = doc.createElement("p"); description.className = "cm-plot-edit-description";
-      description.textContent = active.description; menu.append(description);
-    }
     const appearance = doc.createElement("clinker-appearance-panel");
     appearance.setAttribute("data-plot-popover", "");
     if (active.sections) appearance.setAttribute("data-multi-section", "");
@@ -280,33 +305,129 @@ function createPlotOverlay({ container, chart }) {
     positionMenu();
     frame.hidden = true;
   };
+  const openFeature = (locus, featureId, position, event) => {
+    if (featureId === null) featureId = createSequenceFeature(chart, locus.source.uid, position).featureId;
+    active = { key: "feature", label: "Sequence feature" }; placing = false;
+    selectedFeature = { locusId: locus.source.uid, featureId };
+    anchor = { left: event.clientX, right: event.clientX, top: event.clientY };
+    menu.replaceChildren(); menu.setAttribute("aria-label", "Sequence feature settings");
+    menu.append(featureEditor({ chart, document: doc, locusId: locus.source.uid, featureId, position, onDone: () => close() }));
+    menu.hidden = false; frame.hidden = true;
+    const selectedLocus = context.getScene().loci.get(locus.source.uid);
+    locateHandle(selectedLocus, selectedLocus?.source.features?.find((feature) => feature.uid === featureId));
+    const config = chart.config(), camera = context.getCamera(), surfaceRect = surface.getBoundingClientRect();
+    const glyph = selectedLocus && sbolFeatureGlyphs(selectedLocus, { shape: config.gene.shape, size: config.feature.size }).find((item) => item.uid === featureId);
+    if (glyph) {
+      const xs = glyph.lines.flatMap((line) => line.map(([x]) => surfaceRect.left + camera.x + x * camera.k));
+      const ys = glyph.lines.flatMap((line) => line.map(([, y]) => surfaceRect.top + camera.y + y * camera.k));
+      const handleRect = handle.getBoundingClientRect();
+      anchor = { left: Math.min(...xs, handleRect.left), right: Math.max(...xs, handleRect.right),
+        top: Math.min(...ys, handleRect.top), bottom: Math.max(...ys, handleRect.bottom) };
+    }
+    positionMenu();
+  };
+  const segmentDistance = (point, a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], length = dx * dx + dy * dy;
+    const t = length ? Math.max(0, Math.min(1, ((point.x - a[0]) * dx + (point.y - a[1]) * dy) / length)) : 0;
+    return Math.hypot(point.x - a[0] - t * dx, point.y - a[1] - t * dy);
+  };
+  const clickSurface = (event) => {
+    if (!context || event.button || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (active && !placing) return;
+    const camera = context.getCamera(), point = worldPoint(surface, event, camera), scene = context.getScene(), config = chart.config();
+    if (placing) {
+      if (config.plot.scaleGenes === false) return;
+      const locus = [...scene.loci.values()].filter((entry) => point.x >= entry.worldStart && point.x <= entry.worldEnd)
+        .sort((a, b) => Math.abs(point.y - a.y - a.track.y) - Math.abs(point.y - b.y - b.track.y))[0];
+      if (!locus || Math.abs(point.y - locus.y - locus.track.y) > 20 / camera.k) return;
+      const bio = locus.source.bio || locus.source, state = locus.state;
+      const display = state.start + (point.x - locus.worldStart) / (locus.worldEnd - locus.worldStart) * (state.end - state.start);
+      const coordinate = Math.round(bio.start + (state.flipped ? bio.end - bio.start - display : display));
+      event.preventDefault(); event.stopImmediatePropagation(); openFeature(locus, null, coordinate, event); return;
+    }
+    if (config.plot.scaleGenes === false) return;
+    const margin = 15 * config.feature.size * (config.gene.shape.bodyHeight + 2 * config.gene.shape.tipHeight) / 22 + 5 / camera.k;
+    for (const locus of scene.loci.values()) {
+      const extraHeight = Math.max(15, ...((locus.source.features || []).map((feature) => feature.role === "position_marker" ? feature.markerHeight || 10 : 0))) * config.feature.size * (config.gene.shape.bodyHeight + 2 * config.gene.shape.tipHeight) / 22 + 5 / camera.k;
+      if (!locus.source.features?.length || point.x < locus.worldStart - margin || point.x > locus.worldEnd + margin ||
+          Math.abs(point.y - locus.y - locus.track.y) > extraHeight) continue;
+      for (const glyph of sbolFeatureGlyphs(locus, { shape: config.gene.shape, size: config.feature.size })) {
+      if (glyph.lines.some((line) => line.some((p, i) => i && segmentDistance(point, line[i - 1], p) <= 5 / camera.k))) {
+        event.preventDefault(); event.stopImmediatePropagation(); openFeature(locus, glyph.uid, null, event); return;
+      }
+      }
+    }
+  };
   edit.onclick = () => openMenu(current, edit);
-  const outside = (event) => { if (active && !event.composedPath().includes(menu) && !event.composedPath().includes(frame) && !event.composedPath().includes(opener)) close(); };
+  const outside = (event) => { if (event.composedPath().includes(handle) || (placing && event.composedPath().includes(surface))) return; if (active && !event.composedPath().includes(menu) && !event.composedPath().includes(frame) && !event.composedPath().includes(opener)) close(); };
   const escape = (event) => {
-    if (event.key === "Escape" && active) { event.preventDefault(); close(true); }
+    if (event.key === "Escape" && featureDrag) { event.preventDefault(); chart.previewSequenceFeature(null); featureDrag = null;
+      const locus = context.getScene().loci.get(selectedFeature?.locusId); locateHandle(locus, locus?.source.features?.find((item) => item.uid === selectedFeature?.featureId)); }
+    else if (event.key === "Escape" && active) { event.preventDefault(); close(true); }
     else if (!active && ["Shift", "Control", "Meta", "Alt"].includes(event.key)) hide();
   };
-  const gesture = () => { if (active) close(); else hide(); };
+  const gesture = () => { if (placing) return; if (active) close(); else hide(); };
   frame.addEventListener("pointerenter", () => clearTimeout(timer)); frame.addEventListener("pointerleave", leave);
+  handle.addEventListener("pointerdown", (event) => {
+    if (event.button || !selectedFeature) return;
+    const locus = context.getScene().loci.get(selectedFeature.locusId), feature = locus?.source.features?.find((item) => item.uid === selectedFeature.featureId);
+    if (!locus || !feature) return;
+    event.preventDefault(); event.stopPropagation(); handle.setPointerCapture(event.pointerId);
+    featureDrag = { pointerId: event.pointerId, originX: event.clientX, locus, feature: { ...feature }, delta: 0 };
+  });
+  handle.addEventListener("pointermove", (event) => {
+    if (!featureDrag || featureDrag.pointerId !== event.pointerId) return;
+    event.preventDefault(); event.stopPropagation();
+    const { locus, feature, originX } = featureDrag, bio = locus.source.bio || locus.source, state = locus.state;
+    const worldScale = (locus.worldEnd - locus.worldStart) / (state.end - state.start);
+    const direction = state.flipped ? -1 : 1;
+    const requested = Math.round((event.clientX - originX) / context.getCamera().k / worldScale * direction);
+    const delta = Math.max(bio.start - feature.start, Math.min(bio.end - feature.end, requested));
+    featureDrag.delta = delta;
+    chart.previewSequenceFeature({ locusId: locus.source.uid, featureId: feature.uid, start: feature.start + delta, end: feature.end + delta });
+    locateHandle(locus, feature, delta * worldScale * direction);
+  });
+  handle.addEventListener("pointerup", (event) => {
+    if (!featureDrag || featureDrag.pointerId !== event.pointerId) return;
+    event.preventDefault(); event.stopPropagation();
+    const { locus, feature, delta } = featureDrag; featureDrag = null;
+    chart.previewSequenceFeature(null);
+    if (delta) {
+      const features = locus.source.features.map((entry) => entry.uid === feature.uid ? { ...entry, start: feature.start + delta, end: feature.end + delta } : entry);
+      chart.patch([{ type: "features.set", locusId: locus.source.uid, features }]);
+      openFeature(context.getScene().loci.get(locus.source.uid), feature.uid, null, event);
+    } else locateHandle(locus, feature);
+  });
+  handle.addEventListener("pointercancel", () => { if (featureDrag) { featureDrag = null; chart.previewSequenceFeature(null); const locus = context.getScene().loci.get(selectedFeature?.locusId); locateHandle(locus, locus?.source.features?.find((item) => item.uid === selectedFeature?.featureId)); } });
+  handle.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); });
   win.addEventListener("click", outside); win.addEventListener("keydown", escape);
-  const detach = () => { if (surface) { surface.removeEventListener("pointermove", move); surface.removeEventListener("pointerleave", leave); surface.removeEventListener("wheel", gesture); surface.removeEventListener("pointerdown", gesture); } };
+  const detach = () => { if (surface) { surface.removeEventListener("pointermove", move); surface.removeEventListener("pointerleave", leave); surface.removeEventListener("wheel", gesture); surface.removeEventListener("pointerdown", gesture); surface.removeEventListener("click", clickSurface, true); } };
   return {
     get isOpen() { return Boolean(active); },
     get hasHover() { return Boolean(current && !frame.hidden); },
     clearHover() { hide(); },
     update(next) {
-      if (surface !== next.surface) { detach(); surface = next.surface; if (surface) { surface.addEventListener("pointermove", move); surface.addEventListener("pointerleave", leave); surface.addEventListener("wheel", gesture); surface.addEventListener("pointerdown", gesture); } }
+      if (surface !== next.surface) { detach(); surface = next.surface; if (surface) { surface.addEventListener("pointermove", move); surface.addEventListener("pointerleave", leave); surface.addEventListener("wheel", gesture); surface.addEventListener("pointerdown", gesture); surface.addEventListener("click", clickSurface, true); } }
       context = next; cache = null;
+      if (selectedFeature && !featureDrag) { const locus = context.getScene().loci.get(selectedFeature.locusId); locateHandle(locus, locus?.source.features?.find((item) => item.uid === selectedFeature.featureId)); }
       if (!active) hide();
     },
     move,
     open(kind, button) { openMenu(kind === "labels" ? labelTarget : plotTarget, button); },
+    startFeaturePlacement(button) {
+      if (chart.config().plot.scaleGenes === false) return false;
+      close(); active = { key: "feature-placement" }; opener = button;
+      anchor = button.getBoundingClientRect(); menu.replaceChildren(); menu.setAttribute("aria-label", "Place sequence feature");
+      const instruction = doc.createElement("p"); instruction.textContent = "Click a locus to place the feature, or press Escape to cancel.";
+      const cancel = doc.createElement("button"); cancel.type = "button"; cancel.textContent = "Cancel"; cancel.onclick = () => close(true);
+      menu.append(instruction, cancel); menu.hidden = false; placing = true; positionMenu(); return true;
+    },
     refresh() { cache = null; if (!active) hide(); },
-    dispose() { clearTimeout(timer); detach(); menuObserver?.disconnect(); win.removeEventListener("click", outside); win.removeEventListener("keydown", escape); menu.remove(); frame.remove(); },
+    dispose() { clearTimeout(timer); detach(); menuObserver?.disconnect(); win.removeEventListener("click", outside); win.removeEventListener("keydown", escape); menu.remove(); frame.remove(); handle.remove(); },
   };
 }
 
-const css = ".cm-annotation-ui { position:fixed; z-index:4; box-sizing:border-box; --_cm-control-height:26px; --_cm-control-padding:3px 7px; --_cm-control-radius:4px; color:var(--cm-foreground,var(--_cm-foreground,#273444)); font-size:12px; line-height:1.3; }\n.cm-annotation-selected { z-index:3; }\n.cm-annotation-ui[hidden] { display:none!important; }\n.cm-annotation-frame, .cm-plot-edit-frame { pointer-events:none; border:0; background:transparent; }\n.cm-annotation-selected { pointer-events:none; border:1px solid var(--cm-accent,var(--_cm-accent)); border-radius:4px; background:rgba(22,119,255,.025); }\n:is(.cm-annotation-frame,.cm-plot-edit-frame) button { position:absolute; right:0; top:-28px; width:max-content; white-space:nowrap; pointer-events:auto; }\n:is(.cm-annotation-frame:not(.cm-annotation-add),.cm-plot-edit-frame)::before { content:\"\"; position:absolute; top:-28px; right:0; width:var(--cm-edit-button-width,48px); height:28px; pointer-events:auto; }\n.cm-annotation-add { background:transparent; }\n.cm-annotation-add button { top:50%; right:50%; transform:translate(50%,-50%); font-size:22px; width:32px; height:32px; }\n.cm-annotation-actions { display:flex; gap:5px; border-top:1px solid var(--cm-border,var(--_cm-border,#e5e9ef)); margin-top:8px; padding-top:8px; }\n.cm-annotation-menu p { font-size:11px; color:var(--cm-muted,var(--_cm-muted,#607086)); }\n:is(.cm-annotation-menu,.cm-plot-edit-menu) { z-index:5; width:280px; max-width:calc(100vw - 16px); max-height:calc(100vh - 16px); overflow:auto; }\n:is(.cm-annotation-menu,.cm-plot-edit-menu) header { display:flex; align-items:center; gap:8px; margin-bottom:6px; }\n:is(.cm-annotation-menu,.cm-plot-edit-menu) header strong { flex:1; min-width:0; overflow-wrap:anywhere; }\n:is(.cm-annotation-menu,.cm-plot-edit-menu) header button { min-width:24px; padding:0; }\n.cm-annotation-menu fieldset { margin:0; padding:0; border:0; min-width:0; }\n.cm-annotation-menu legend { display:none; }\n.cm-annotation-menu label { display:flex; gap:6px; align-items:center; margin:5px 0; }\n.cm-annotation-menu label > span { flex:1; min-width:0; overflow-wrap:anywhere; }\n.cm-annotation-menu input[type=number] { width:72px; }\n.cm-annotation-menu input[type=text],.cm-annotation-menu select { width:132px; }\n.cm-annotation-menu input[type=color] { width:28px; height:22px; padding:0; border:0; background:transparent; }\n.cm-annotation-menu input[type=checkbox] { width:13px; height:13px; margin:0; }\n.cm-annotation-menu details:not(.cm-annotation-data-editor *) { border-top:1px solid var(--cm-border,var(--_cm-border,#e5e9ef)); margin-top:8px; }\n.cm-annotation-menu [data-annotation-error] { color:var(--cm-danger,var(--_cm-danger,#b42318)); }\n.cm-annotation-gradient { height:12px; border:1px solid var(--cm-border,var(--_cm-border,#cbd3de)); border-radius:3px; margin:6px 0; }\n.cm-annotation-range { display:flex; gap:6px; align-items:center; }\n.cm-annotation-range label:first-child { flex:1; }\n.cm-annotation-range label:first-child select { width:78px; }\n.cm-annotation-range label:not(:first-child) > span { display:none; }\n.cm-annotation-range input[type=number] { width:60px; }\n.cm-annotation-menu--data { --_cm-control-height:30px; --_cm-control-padding:4px 8px; --_cm-control-radius:6px; width:760px; display:flex; flex-direction:column; height:min(600px,calc(100vh - 16px)); box-sizing:border-box; }\n.cm-annotation-menu--data > .cm-annotation-data-editor { flex:1; min-height:0; }\n.cm-annotation-hidden { border:1px solid var(--cm-border,var(--_cm-border,#cbd3de)); border-radius:4px; padding:3px 6px; background:var(--cm-surface,var(--_cm-surface,#fff)); cursor:pointer; }\n.cm-annotation-menu .cm-annotation-restore { display:block; width:100%; margin:5px 0; text-align:left; }\n.annotation-tooltip { position:fixed; pointer-events:none; z-index:6; max-width:300px; padding:8px 10px; border:1px solid var(--cm-border,var(--_cm-border)); border-radius:4px; background:var(--cm-surface,var(--_cm-surface)); box-shadow:0 2px 8px rgba(0,0,0,.15); color:var(--cm-foreground,var(--_cm-foreground)); font-size:12px; line-height:1.5; overflow-wrap:anywhere; }\n\n.cm-annotation-selection { margin-bottom:8px; }\n.cm-annotation-selection > label { margin-left:6px; }\n.cm-annotation-controls [data-mixed-label] { color:var(--cm-muted,var(--_cm-muted)); }\n.cm-plot-edit-menu header { padding-bottom:6px; border-bottom:1px solid var(--cm-border,var(--_cm-border,#e5e9ef)); }\n.cm-plot-edit-menu clinker-appearance-panel { display:block; }\n\n.cm-plot-edit-description { margin:0 0 8px; color:var(--cm-muted,var(--_cm-muted,#687586)); font-size:11px; }\n";
+const css = ".cm-annotation-ui { position:fixed; z-index:4; box-sizing:border-box; --_cm-control-height:26px; --_cm-control-padding:3px 7px; --_cm-control-radius:4px; color:var(--cm-foreground,var(--_cm-foreground,#273444)); font-size:12px; line-height:1.3; }\n.cm-annotation-selected { z-index:3; }\n.cm-annotation-ui[hidden] { display:none!important; }\n.cm-annotation-frame, .cm-plot-edit-frame { pointer-events:none; border:0; background:transparent; }\n.cm-annotation-selected { pointer-events:none; border:1px solid var(--cm-accent,var(--_cm-accent)); border-radius:4px; background:rgba(22,119,255,.025); }\n:is(.cm-annotation-frame,.cm-plot-edit-frame) button { position:absolute; right:0; top:-28px; width:max-content; white-space:nowrap; pointer-events:auto; }\n:is(.cm-annotation-frame:not(.cm-annotation-add),.cm-plot-edit-frame)::before { content:\"\"; position:absolute; top:-28px; right:0; width:var(--cm-edit-button-width,48px); height:28px; pointer-events:auto; }\n.cm-annotation-add { background:transparent; }\n.cm-annotation-add button { top:50%; right:50%; transform:translate(50%,-50%); font-size:22px; width:32px; height:32px; }\n.cm-annotation-actions { display:flex; gap:5px; border-top:1px solid var(--cm-border,var(--_cm-border,#e5e9ef)); margin-top:8px; padding-top:8px; }\n.cm-annotation-menu p { font-size:11px; color:var(--cm-muted,var(--_cm-muted,#607086)); }\n:is(.cm-annotation-menu,.cm-plot-edit-menu) { z-index:5; width:280px; max-width:calc(100vw - 16px); max-height:calc(100vh - 16px); overflow:auto; }\n.cm-plot-edit-menu:has(clinker-appearance-panel[data-multi-section]) { width:360px; }\n:is(.cm-annotation-menu,.cm-plot-edit-menu) header { display:flex; align-items:center; gap:8px; margin-bottom:6px; }\n:is(.cm-annotation-menu,.cm-plot-edit-menu) header strong { flex:1; min-width:0; overflow-wrap:anywhere; }\n:is(.cm-annotation-menu,.cm-plot-edit-menu) header button { min-width:24px; padding:0; }\n.cm-annotation-menu fieldset { margin:0; padding:0; border:0; min-width:0; }\n.cm-annotation-menu legend { display:none; }\n.cm-annotation-menu label { display:flex; gap:6px; align-items:center; margin:5px 0; }\n.cm-annotation-menu label > span { flex:1; min-width:0; overflow-wrap:anywhere; }\n.cm-annotation-menu input[type=number] { width:72px; }\n.cm-annotation-menu input[type=text],.cm-annotation-menu select { width:132px; }\n.cm-annotation-menu input[type=color] { width:28px; height:22px; padding:0; border:0; background:transparent; }\n.cm-annotation-menu input[type=checkbox] { width:13px; height:13px; margin:0; }\n.cm-annotation-menu details:not(.cm-annotation-data-editor *) { border-top:1px solid var(--cm-border,var(--_cm-border,#e5e9ef)); margin-top:8px; }\n.cm-annotation-menu [data-annotation-error] { color:var(--cm-danger,var(--_cm-danger,#b42318)); }\n.cm-annotation-gradient { height:12px; border:1px solid var(--cm-border,var(--_cm-border,#cbd3de)); border-radius:3px; margin:6px 0; }\n.cm-annotation-range { display:flex; gap:6px; align-items:center; }\n.cm-annotation-range label:first-child { flex:1; }\n.cm-annotation-range label:first-child select { width:78px; }\n.cm-annotation-range label:not(:first-child) > span { display:none; }\n.cm-annotation-range input[type=number] { width:60px; }\n.cm-annotation-menu--data { --_cm-control-height:30px; --_cm-control-padding:4px 8px; --_cm-control-radius:6px; width:760px; display:flex; flex-direction:column; height:min(600px,calc(100vh - 16px)); box-sizing:border-box; }\n.cm-annotation-menu--data > .cm-annotation-data-editor { flex:1; min-height:0; }\n.cm-annotation-hidden { border:1px solid var(--cm-border,var(--_cm-border,#cbd3de)); border-radius:4px; padding:3px 6px; background:var(--cm-surface,var(--_cm-surface,#fff)); cursor:pointer; }\n.cm-annotation-menu .cm-annotation-restore { display:block; width:100%; margin:5px 0; text-align:left; }\n.annotation-tooltip { position:fixed; pointer-events:none; z-index:6; max-width:300px; padding:8px 10px; border:1px solid var(--cm-border,var(--_cm-border)); border-radius:4px; background:var(--cm-surface,var(--_cm-surface)); box-shadow:0 2px 8px rgba(0,0,0,.15); color:var(--cm-foreground,var(--_cm-foreground)); font-size:12px; line-height:1.5; overflow-wrap:anywhere; }\n\n.cm-annotation-selection { margin-bottom:8px; }\n.cm-annotation-selection > label { margin-left:6px; }\n.cm-annotation-controls [data-mixed-label] { color:var(--cm-muted,var(--_cm-muted)); }\n.cm-plot-edit-menu header { padding-bottom:6px; border-bottom:1px solid var(--cm-border,var(--_cm-border,#e5e9ef)); }\n.cm-plot-edit-menu:has(clinker-appearance-panel:not([data-multi-section])) header { padding-bottom:0; border-bottom:0; }\n.cm-plot-edit-menu { padding:8px; }\n.cm-plot-edit-menu clinker-appearance-panel { display:block; }\n\n.cm-feature-editor { display: grid; gap: 8px; min-width: 260px; }\n.cm-feature-editor label { display: grid; grid-template-columns: 115px minmax(0,1fr); align-items: center; gap: 8px; }\n.cm-feature-editor label.cm-feature-type-row { grid-template-columns: 75px 32px minmax(0,1fr); }\n.cm-feature-symbol-preview { display:block; width:32px; height:26px; }\n.cm-feature-editor label[hidden] { display:none; }\n.cm-feature-editor-actions { display:flex; gap:6px; flex-wrap:wrap; }\n.cm-feature-editor [role=\"alert\"]:empty { display: none; }\n.cm-feature-move-handle { position:fixed; z-index:20; transform:translate(-50%,-50%); width:25px; height:25px; padding:0; border:1px solid var(--cm-border,var(--_cm-border,#718096)); border-radius:50%; background:var(--cm-surface,var(--_cm-surface,#fff)); color:var(--cm-foreground,var(--_cm-foreground,#273444)); box-shadow:0 1px 4px #0004; cursor:ew-resize; touch-action:none; }\n.cm-feature-move-handle[hidden] { display:none; }\n";
 
 /** Renderer-independent editing affordances, kept outside the exported scene. */
 function createAnnotationOverlay({ container, getData, patch, annotationApi, editData }) {

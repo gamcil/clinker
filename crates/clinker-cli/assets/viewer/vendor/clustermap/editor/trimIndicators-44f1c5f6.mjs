@@ -579,6 +579,85 @@ function applyEditorTheme(element, chart) {
   applyUiAppearance(element, chart ? chart.uiAppearance() : "auto");
 }
 
+/** Shared activation and horizontal keyboard navigation for option buttons. */
+function bindOptionButtons(group, choose) {
+  group.addEventListener("click", (event) => choose(event.target.closest("button")));
+  group.addEventListener("keydown", (event) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    const buttons = [...group.querySelectorAll("button:not(:disabled)")];
+    if (!buttons.length) return;
+    const index = buttons.indexOf(event.target);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
+      : (index + (event.key === "ArrowLeft" ? -1 : 1) + buttons.length) % buttons.length;
+    event.preventDefault(); buttons[next].focus(); choose(buttons[next]);
+  });
+}
+
+const [markup$1, css$1] = await Promise.all([
+  "<div role=\"group\">\n  <template><button type=\"button\"></button></template>\n</div>\n",
+  ":host { display: block; color: inherit; font: inherit; }\n:host([hidden]) { display: none !important; }\ndiv {\n  display: flex;\n  padding: 3px;\n  border: 1px solid var(--cm-border,var(--_cm-border, #e0e5eb));\n  border-radius: 7px;\n  background: var(--cm-subtle,var(--_cm-subtle, #f3f6fa));\n}\nbutton {\n  min-height: var(--cm-control-height,var(--_cm-control-height,28px));\n  border: 0;\n  border-radius: var(--cm-control-radius,var(--_cm-control-radius, 6px));\n  background: transparent;\n  white-space: nowrap;\n}\nbutton[aria-pressed=true] { background: var(--cm-surface,var(--_cm-surface, #fff)); box-shadow: 0 1px 2px #1d2b3d29; font-weight: 600; }\nbutton:hover:not(:disabled) { background: var(--cm-hover,var(--_cm-hover, #e3ecf8)); }\n:host([compact]) { width:168px; max-width:100%; flex:0 0 168px; }\n:host([compact]) div { box-sizing:border-box; width:100%; padding:2px; border-radius:5px; }\n:host([compact]) button { flex:1 1 0; min-width:0; min-height:22px; padding:2px 4px; font-size:12px; }\n",
+]);
+const template$1 = createTemplate(markup$1);
+const HTMLElementBase$1 = globalThis.HTMLElement || class {};
+
+class ViewSwitcher extends HTMLElementBase$1 {
+  static observedAttributes = ["value", "label"];
+  #group;
+  #template;
+  #buttons = [];
+  #observer;
+
+  constructor() {
+    super();
+    const root = mountComponent(this, template$1, css$1);
+    this.#group = root.querySelector("div"); this.#template = root.querySelector("template");
+    bindOptionButtons(this.#group, (button) => this.#choose(button));
+    this.#observer = new this.ownerDocument.defaultView.MutationObserver((records) => {
+      if (records.some((record) => record.target !== this || record.type === "childList")) this.#renderOptions();
+    });
+  }
+
+  get value() { return this.getAttribute("value") || ""; }
+  set value(value) { if (this.value !== String(value)) this.setAttribute("value", String(value)); }
+  attributeChangedCallback() { this.#sync(); }
+  connectedCallback() {
+    this.#renderOptions();
+    this.#observer.observe(this, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["value", "label", "disabled"] });
+  }
+  disconnectedCallback() { this.#observer.disconnect(); }
+
+  #renderOptions() {
+    this.#buttons = [...this.querySelectorAll("option")].map((option) => {
+      const button = this.ownerDocument.importNode(this.#template.content, true).firstElementChild;
+      button.value = option.value; button.textContent = option.label; button.disabled = option.disabled;
+      return button;
+    });
+    this.#group.replaceChildren(this.#template, ...this.#buttons);
+    if (!this.hasAttribute("value")) this.value = this.#buttons.find((button) => !button.disabled)?.value || "";
+    this.#sync();
+  }
+
+  #sync() {
+    this.#group.setAttribute("aria-label", this.getAttribute("label") || "View");
+    const active = this.#buttons.find((button) => !button.disabled && button.value === this.value)
+      || this.#buttons.find((button) => !button.disabled);
+    for (const button of this.#buttons) {
+      button.setAttribute("aria-pressed", String(button.value === this.value));
+      button.tabIndex = button === active ? 0 : -1;
+    }
+  }
+
+  #choose(button) {
+    if (!button || button.disabled || button.value === this.value) return;
+    this.value = button.value;
+    this.dispatchEvent(new CustomEvent("value-change", { detail: { value: this.value }, bubbles: true, composed: true }));
+  }
+}
+
+function defineViewSwitcher() {
+  if (!customElements.get("clinker-view-switcher")) customElements.define("clinker-view-switcher", ViewSwitcher);
+}
+
 const [markup, css] = await Promise.all([
   "<input type=\"search\" part=\"input\">\n<button type=\"button\" part=\"clear\" aria-label=\"Clear search\" title=\"Clear search\" hidden>×</button>\n",
   ":host { position: relative; display: flex; flex: 1; min-width: 140px; color: inherit; font: inherit; }\n:host([hidden]), [hidden] { display: none !important; }\ninput {\n  width: 100%;\n  min-width: 0;\n  border-radius: var(--cm-control-radius,var(--_cm-control-radius, 6px));\n}\ninput[data-filled] { padding-inline-end: 30px; }\ninput::-webkit-search-cancel-button { appearance: none; }\nbutton {\n  position: absolute;\n  inset-inline-end: 4px;\n  top: 50%;\n  transform: translateY(-50%);\n  display: grid;\n  place-items: center;\n  width: 22px;\n  height: 22px;\n  min-height: 0;\n  padding: 0;\n  border: 0;\n  border-radius: var(--cm-control-radius,var(--_cm-control-radius, 6px));\n  background: transparent;\n  color: var(--cm-muted,var(--_cm-muted, #687586));\n  cursor: pointer;\n}\nbutton:hover { background: var(--cm-hover,var(--_cm-hover, #e3ecf8)); color: var(--cm-accent,var(--_cm-accent, #1677ff)); }\n",
@@ -630,4 +709,8 @@ function defineSearchField() {
   if (!customElements.get("clinker-search-field")) customElements.define("clinker-search-field", SearchField);
 }
 
-export { applyEditorTheme as a, controlStyles as b, createTemplate as c, uiAppearanceStyles as d, editorThemeStyles as e, updateSelectOptions as f, colourHex as g, defineSearchField as h, createActionRunner as i, color as j, createControls as k, lightControlStyles as l, mountComponent as m, classifyControl as n, rgb as r, upgradeProperty as u };
+const TRIM_INDICATOR_DEFAULTS = Object.freeze({
+  show: true, fontSize: 10, fontWeight: 600, borderWidth: 3, borderOpacity: 1,
+});
+
+export { TRIM_INDICATOR_DEFAULTS as T, applyEditorTheme as a, bindOptionButtons as b, createTemplate as c, controlStyles as d, editorThemeStyles as e, uiAppearanceStyles as f, updateSelectOptions as g, colourHex as h, defineSearchField as i, createActionRunner as j, color as k, lightControlStyles as l, mountComponent as m, defineViewSwitcher as n, classifyControl as o, createControls as p, rgb as r, upgradeProperty as u };

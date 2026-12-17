@@ -1,6 +1,6 @@
 // Incremental JSON parser for Clinker projects. Numeric columns are
 // accumulated in typed chunks; other values use ordinary JSON objects.
-import { MATCH_COLUMN_TYPES } from './match-columns.mjs?v=97a5f6884a1a4533';
+import { MATCH_COLUMN_TYPES } from './match-columns.mjs?v=e0147b66bcd0534e';
 
 const columns = new Map(Object.entries(MATCH_COLUMN_TYPES).map(([name, type]) => [`analysis.analysis.links.${name}`, type]));
 const PAGE_SIZE = 65536;
