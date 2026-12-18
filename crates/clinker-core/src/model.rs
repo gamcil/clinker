@@ -168,6 +168,8 @@ pub struct GeneDomain {
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accession: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]

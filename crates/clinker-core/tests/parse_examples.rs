@@ -390,11 +390,13 @@ fn imports_antismash_domain_genomic_locations_and_preserves_plot_offsets() {
         (3, 12)
     );
     assert_eq!(genes[0].domains[0].accession.as_deref(), Some("PF00001.2"));
+    assert_eq!(genes[0].domains[0].source.as_deref(), Some("Pfam"));
     assert_eq!(
         (genes[1].domains[0].start, genes[1].domains[0].end),
         (12, 21)
     );
     assert_eq!(genes[1].domains[0].accession.as_deref(), Some("PKS_KS"));
+    assert_eq!(genes[1].domains[0].source.as_deref(), Some("antiSMASH"));
     let analysis = clinker_core::Analysis {
         clusters: vec![cluster],
         links: Default::default(),

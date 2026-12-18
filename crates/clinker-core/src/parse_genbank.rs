@@ -345,6 +345,14 @@ fn locus_from_record(
                         end,
                         name: name.clone(),
                         accession: accession.clone(),
+                        source: Some(
+                            if feature.kind.eq_ignore_ascii_case("PFAM_domain") {
+                                "Pfam"
+                            } else {
+                                "antiSMASH"
+                            }
+                            .to_owned(),
+                        ),
                     }
                 })
                 .collect::<Vec<_>>();
