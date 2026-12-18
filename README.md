@@ -31,6 +31,17 @@ viewer. Further documentation covers [features](docs/features.md),
 
 For agent-assisted figure editing, see the [Clinker figure skill setup](skills/clinker-figure/README.md).
 
+## Repository structure
+
+- `crates/clinker-core`: parsing, comparison and figure data shared by both front ends.
+- `crates/clinker-cli`: native CLI and its embedded viewer assets.
+- `crates/clinker-wasm`: WebAssembly interface to the analysis core.
+- `web`: browser application and shared viewer; `web/mcp` contains the local
+  agent server and persistent figure session.
+- `skills/clinker-figure`: instructions for agents using the figure session.
+- `benchmarks`: the separate benchmark workflow and its image.
+- `examples` and `docs`: example inputs and project documentation.
+
 Rust development and Pages deployment remain on `rust-port`. The original Python
 package is maintained on
 [`python-maintenance`](https://github.com/gamcil/clinker/tree/python-maintenance);
