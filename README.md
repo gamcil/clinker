@@ -29,6 +29,8 @@ viewer. Further documentation covers [features](docs/features.md),
 [project formats](docs/project-format.md), [packaging](docs/packaging.md) and
 [releases](docs/releasing.md).
 
+For agent-assisted figure editing, see the [Clinker figure skill setup](skills/clinker-figure/README.md).
+
 Rust development and Pages deployment remain on `rust-port`. The original Python
 package is maintained on
 [`python-maintenance`](https://github.com/gamcil/clinker/tree/python-maintenance);
