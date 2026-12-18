@@ -1,7 +1,7 @@
 import { d as defineActionMenu, i as installDataEditorStyle, a as installStyle } from './editor/editor-263bfcf3.mjs';
 import { a as applyEditorTheme, c as createTemplate, m as mountComponent, b as bindOptionButtons, d as controlStyles, e as editorThemeStyles, u as upgradeProperty } from './editor/trimIndicators-44f1c5f6.mjs';
-import { d as defineAppearancePanel } from './editor/appearance-panel-eacacca2.mjs';
-import { d as defineDataPanel } from './editor/data-panel-debfc7f3.mjs';
+import { d as defineAppearancePanel } from './editor/appearance-panel-7dc3862a.mjs';
+import { d as defineDataPanel } from './editor/data-panel-3f00a6cc.mjs';
 
 const editable = "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
 
@@ -12,7 +12,7 @@ function eventMatches(event, selector) {
 
 const isEditingEvent = (event) => eventMatches(event, editable);
 
-const toolbarTemplate = createTemplate("<strong title=\"Shift-click to add or remove items from the selection\"></strong>\n<button type=\"button\" data-action=\"focus\">Focus</button>\n<button type=\"button\" data-action=\"keep\" title=\"Hide other clusters or loci\">Keep only</button>\n<button type=\"button\" data-action=\"flip\">Flip</button>\n<button type=\"button\" data-action=\"trim\">Trim</button>\n<clinker-action-menu label=\"Loci…\" data-loci-menu hidden>\n  <button type=\"button\" data-action=\"restore\">Restore full loci</button>\n</clinker-action-menu>\n<clinker-action-menu label=\"More…\" data-more-menu>\n  <button type=\"button\" data-action=\"edit\">Edit data…</button>\n</clinker-action-menu>\n<button type=\"button\" data-action=\"remove\">Remove…</button>\n<button type=\"button\" data-action=\"clear\">Clear</button>\n");
+const toolbarTemplate = createTemplate("<strong title=\"Shift-click to add or remove items from the selection\"></strong>\n<button type=\"button\" data-action=\"focus\">Focus</button>\n<button type=\"button\" data-action=\"keep\" title=\"Hide other clusters or loci\">Keep only</button>\n<button type=\"button\" data-action=\"flip\">Flip</button>\n<button type=\"button\" data-action=\"trim\">Trim</button>\n<clinker-action-menu label=\"Loci…\" data-loci-menu hidden>\n  <button type=\"button\" data-action=\"restore\">Restore full loci</button>\n</clinker-action-menu>\n<clinker-action-menu label=\"More…\" data-more-menu>\n  <button type=\"button\" data-action=\"label\">Label genes</button>\n  <button type=\"button\" data-action=\"edit\">Edit data…</button>\n</clinker-action-menu>\n<button type=\"button\" data-action=\"remove\">Remove…</button>\n<button type=\"button\" data-action=\"clear\">Clear</button>\n");
 const css$2 = ".cm-plot-selection-toolbar { position: absolute; z-index: 2; top: 12px; left: 12px; display: flex; flex-wrap: wrap; max-width: calc(100% - 24px); box-sizing: border-box; align-items: center; gap: 6px; padding: 7px 8px; border: 1px solid var(--cm-border,var(--_cm-border,#c7d9f1)); border-radius: 8px; background: var(--cm-surface,var(--_cm-surface,rgba(255,255,255,.94))); box-shadow: 0 3px 12px rgba(23,36,54,.12); color: var(--cm-foreground,var(--_cm-foreground,#273444)); font: var(--cm-font,var(--_cm-font)); }\n.cm-plot-selection-toolbar[hidden] { display: none; }\n.cm-plot-selection-toolbar strong { padding: 4px 6px; border-radius: 5px; background: var(--cm-hover,var(--_cm-hover,#e7f0ff)); color: var(--cm-accent,var(--_cm-accent,#184a86)); }\n";
 
 let activeToolbar = null;
@@ -81,7 +81,7 @@ function mountPlotSelectionToolbar(chart, container, { editor = null } = {}) {
     root.querySelector("strong").textContent = `${ids.length} ${noun} selected`;
     flip.textContent = clusters ? "Flip each locus" : "Flip"; trim.textContent = clusters ? "Trim each locus" : "Trim";
     button("edit").hidden = !editor; button("remove").setAttribute("aria-label", `Remove selected ${kind}`);
-    moreMenu.hidden = !editor && clusters;
+    moreMenu.hidden = false;
     if (clusterActions !== clusters) {
       if (clusters) lociMenu.prepend(flip, trim, restore);
       else { root.insertBefore(flip, lociMenu); root.insertBefore(trim, lociMenu); moreMenu.prepend(restore); }
@@ -101,6 +101,7 @@ function mountPlotSelectionToolbar(chart, container, { editor = null } = {}) {
     else if (action === "trim") chart.trimLoci(loci);
     else if (action === "restore") chart.restoreLoci(loci);
     else if (action === "clear") clear();
+    else if (action === "label") chart.labelGenes({ [selection.kind]: selection.ids });
     else if (action === "edit") editor?.editSelection(selection);
     else if (action === "focus") chart.focus({ [selection.kind]: selection.ids });
     else if (action === "keep") chart.keep({ [selection.kind]: selection.ids });

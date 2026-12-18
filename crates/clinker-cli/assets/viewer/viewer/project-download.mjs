@@ -1,10 +1,21 @@
 export async function downloadProjectStream(stream) {
   if (!navigator.serviceWorker || !globalThis.isSecureContext) return false;
-  const workerUrl = new URL('../project-download-worker.js?v=e0147b66bcd0534e', import.meta.url);
-  await navigator.serviceWorker.register(workerUrl, { scope: new URL('../', import.meta.url).href });
-  await navigator.serviceWorker.ready;
+  const workerUrl = new URL('../project-download-worker.js?v=28d767504ccea70b', import.meta.url);
+  try {
+    await navigator.serviceWorker.register(workerUrl, { scope: new URL('../', import.meta.url).href });
+    let timer;
+    try {
+      await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Worker activation timed out')), 10000); }),
+      ]);
+    } finally { clearTimeout(timer); }
+  } catch {
+    return false;
+  }
   if (!navigator.serviceWorker.controller || navigator.serviceWorker.controller.scriptURL !== workerUrl.href) {
-    await new Promise((resolve, reject) => {
+    try {
+      await new Promise((resolve, reject) => {
       const timer = setTimeout(() => { navigator.serviceWorker.removeEventListener('controllerchange', changed); reject(new Error('Project download worker did not start')); }, 10000);
       function changed() {
         if (navigator.serviceWorker.controller?.scriptURL !== workerUrl.href) return;
@@ -14,7 +25,10 @@ export async function downloadProjectStream(stream) {
       }
       navigator.serviceWorker.addEventListener('controllerchange', changed);
       changed();
-    });
+      });
+    } catch {
+      return false;
+    }
   }
   const worker = navigator.serviceWorker.controller;
   const identity = new MessageChannel();
