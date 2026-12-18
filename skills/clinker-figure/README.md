@@ -31,4 +31,4 @@ To check the installation, run the integration tests from the checkout:
 (cd web && node --test tests/browser/agent-workflow.test.mjs tests/browser/figure-session.test.mjs)
 ```
 
-The tests start a local server and headless browser. For the session protocol, supported edits, and file outputs, see [the session guide](../../web/scripts/figure-session.md). A running session keeps its figure and undo history in memory; save the project before exiting.
+The tests start a local server and headless browser. For the session protocol, supported edits, and file outputs, see [the session guide](../../web/mcp/figure-session.md). A running session keeps its figure and undo history in memory; save the project before exiting. For clients that support MCP, the optional [draft local MCP server](../../web/mcp/figure-mcp.md) wraps the same session; the skill and MCP are complementary and neither requires a hosted service.

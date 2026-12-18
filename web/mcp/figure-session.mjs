@@ -16,9 +16,21 @@ const server = createServer(async (req, res) => {
   } catch { res.writeHead(404).end(); }
 });
 let browser;
+const stdinIsTTY = Boolean(process.stdin.isTTY);
+// Configure the JSONL input before any async startup work so early requests
+// cannot hit the terminal's canonical-line limit while Chromium is launching.
+const input = createInterface({ input: process.stdin, crlfDelay: Infinity, terminal: stdinIsTTY });
+// Keep requests sent during browser startup until the consumer is ready.
+input.pause();
 try {
   await new Promise((ok, fail) => { server.once('error', fail); server.listen(0, '127.0.0.1', ok); });
-  browser = await chromium.launch();
+  try { browser = await chromium.launch(); }
+  catch (error) {
+    if (/executable doesn't exist|browser.*not.*installed/i.test(error.message)) {
+      throw new Error('Playwright Chromium is not installed. Run clinker-mcp install-browser (or npx playwright install chromium in the web checkout).', { cause: error });
+    }
+    throw error;
+  }
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   let loaded = false;
@@ -160,6 +172,7 @@ try {
         case 'minimum_genes': c.minimumGenes(op.value); break;
         case 'collapse_tree': c.collapseTree(op.height ?? null); break;
         case 'rotate_tree_node': c.rotateTreeNode(op.node_id); break;
+        case 'ladderize_tree': c.ladderizeTree({ ...(op.node_id === undefined ? {} : { nodeId: op.node_id }), direction: op.direction || 'ascending' }); break;
         case 'tree': c.tree(op.tree); break;
         case 'organization': c.organizationView(op.view); break;
         case 'expand_group': c.expandOrganizationGroup(op.group_id, op.expanded ?? true); break;
@@ -198,8 +211,9 @@ try {
     }
     throw new Error(`Unknown action: ${req.action}`);
   }
-  const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
-  for await (const line of input) {
+  const requests = input[Symbol.asyncIterator]();
+  input.resume();
+  for await (const line of { [Symbol.asyncIterator]: () => requests }) {
     if (!line.trim()) continue;
     try { const result = await run(JSON.parse(line)); console.log(JSON.stringify({ ok: true, result })); if (result.quit) break; }
     catch (error) { console.log(JSON.stringify({ ok: false, error: error.message })); }
@@ -207,6 +221,7 @@ try {
   input.close();
   process.stdin.pause();
 } finally {
+  input?.close();
   await browser?.close();
   if (server.listening) {
     server.closeAllConnections();

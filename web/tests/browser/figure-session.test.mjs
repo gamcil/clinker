@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 import { root } from './helpers.mjs';
 
 function session(t) {
-  const child = spawn(process.execPath, [resolve('scripts/figure-session.mjs')], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [resolve('mcp/figure-session.mjs')], { stdio: ['pipe', 'pipe', 'pipe'] });
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   let stderr = '';
   child.stderr.on('data', chunk => { stderr += chunk; });

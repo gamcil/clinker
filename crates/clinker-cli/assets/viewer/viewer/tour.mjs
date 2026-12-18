@@ -1,6 +1,6 @@
-import { driver } from '../vendor/driver/driver.js.mjs?v=28d767504ccea70b';
-import { rangeShortcutKeys, formatShortcutKeys } from './shortcuts.mjs?v=28d767504ccea70b';
-import { mountPlotSelectionToolbar } from '../vendor/clustermap/editor.mjs?v=28d767504ccea70b';
+import { driver } from '../vendor/driver/driver.js.mjs?v=b77b35495b6a4e50';
+import { rangeShortcutKeys, formatShortcutKeys } from './shortcuts.mjs?v=b77b35495b6a4e50';
+import { mountPlotSelectionToolbar } from '../vendor/clustermap/editor.mjs?v=b77b35495b6a4e50';
 
 const seenKey = 'clinker-tour-seen';
 

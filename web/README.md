@@ -56,3 +56,11 @@ After changing viewer source or dependencies, run `npm --prefix web run
 sync:assets` and commit the generated CLI snapshot. `check:assets` verifies it.
 Cargo builds use that snapshot and need no Node.js. See
 [architecture](../docs/architecture.md) for the UI integration boundary.
+
+## Agent figure workflow
+
+The local [Clinker figure skill](../skills/clinker-figure/README.md) explains installation and use of the persistent headless figure session. An experimental [local MCP server](mcp/figure-mcp.md) exposes the same session to MCP clients. Both can analyse input files, inspect and edit a figure, produce PNG previews, and save a `.clinker` project and SVG.
+
+To stage a distributable MCP package, run `sh web/build.sh` followed by `npm --prefix web run package:mcp`. Then run `npm pack` in `web/.build/mcp-package`. This copies the verified app build and matching Clustermap documentation; [package setup](mcp/README.md) describes the resulting package. Publish only after testing the packed artifact outside this repository.
+
+For a local artifact check, install the resulting `.tgz` into an empty temporary directory using `npm install --prefix /path/to/test /absolute/path/to/package.tgz`. From `web/`, run the existing browser test with `CLINKER_MCP_ENTRY=/path/to/test/node_modules/@gamcil/clinker-mcp/scripts/cli.mjs CLINKER_MCP_CWD=/tmp node --test tests/browser/figure-mcp.test.mjs`. This tests the installed package rather than the source checkout; Node and the Playwright browser must already be installed.
