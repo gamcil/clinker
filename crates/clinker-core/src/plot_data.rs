@@ -152,7 +152,6 @@ impl Analysis {
                         .iter()
                         .enumerate()
                         .map(|(locus_index, locus)| PlotLocus {
-
                             uid: locus_id(cluster_index, locus_index),
                             name: locus.name.clone(),
                             start: locus.start,

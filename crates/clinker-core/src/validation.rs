@@ -109,7 +109,11 @@ pub(crate) fn validate_clusters(
                 let supported = directional
                     || matches!(
                         feature.role.as_str(),
-                        "SO:0000141" | "SO:0000139" | "SO:0000057" | "SO:0000409" | "position_marker"
+                        "SO:0000141"
+                            | "SO:0000139"
+                            | "SO:0000057"
+                            | "SO:0000409"
+                            | "position_marker"
                     );
                 if !supported
                     || feature.start > feature.end

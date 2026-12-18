@@ -1079,7 +1079,6 @@ mod tests {
             end: 3,
             genes: vec![gene; 50_000],
             features: Vec::new(),
-
         };
         let cluster = crate::Cluster {
             name: String::new(),

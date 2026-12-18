@@ -105,7 +105,6 @@ pub fn parse_gff3(
             end: region.selected.end,
             genes: locus_genes,
             features: Vec::new(),
-
         });
     }
 
