@@ -2,14 +2,14 @@
 
 This experimental stdio MCP server wraps the same persistent headless browser as the Clinker figure skill. It runs locally; GitHub Pages does not host or connect to it. Each MCP server process owns at most one figure session. Requests are serialized, so edits and previews see the same figure and undo history. Separate MCP calls are not atomic; `patch` can apply a supported atomic batch.
 
-Install and build as described in [the skill setup](../../skills/clinker-figure/README.md), then configure an MCP client to launch:
+Install and build as described in [the skill setup](../skills/clinker-figure/README.md), then configure an MCP client to launch:
 
 ```json
 {
   "mcpServers": {
     "clinker": {
       "command": "node",
-      "args": ["/absolute/path/to/clinker/web/mcp/figure-mcp.mjs"]
+      "args": ["/absolute/path/to/clinker/mcp/figure-mcp.mjs"]
     }
   }
 }
@@ -33,5 +33,5 @@ The process runs until its client disconnects. If it stops unexpectedly, start a
 To exercise the MCP integration, including analysis, editing, preview, save and reopening:
 
 ```sh
-cd web && node --test tests/browser/figure-mcp.test.mjs
+npm --prefix mcp test
 ```

@@ -359,6 +359,7 @@ function defineClinkerEditor() {
   return customElements.get("clinker-editor");
 }
 
+// Controls consume the host's chart API without importing its core module.
 if (globalThis.customElements) defineClinkerEditor();
 
 export { mountPlotSelectionToolbar };

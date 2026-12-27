@@ -1,6 +1,6 @@
 export async function downloadProjectStream(stream) {
   if (!navigator.serviceWorker || !globalThis.isSecureContext) return false;
-  const workerUrl = new URL('../project-download-worker.js?v=b77b35495b6a4e50', import.meta.url);
+  const workerUrl = new URL('../project-download-worker.js?v=eb64c71d46785f30', import.meta.url);
   try {
     await navigator.serviceWorker.register(workerUrl, { scope: new URL('../', import.meta.url).href });
     let timer;

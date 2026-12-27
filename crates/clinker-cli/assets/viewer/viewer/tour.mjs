@@ -1,6 +1,7 @@
-import { driver } from '../vendor/driver/driver.js.mjs?v=b77b35495b6a4e50';
-import { rangeShortcutKeys, formatShortcutKeys } from './shortcuts.mjs?v=b77b35495b6a4e50';
-import { mountPlotSelectionToolbar } from '../vendor/clustermap/editor.mjs?v=b77b35495b6a4e50';
+import { driver } from '../vendor/driver/driver.js.mjs?v=eb64c71d46785f30';
+import { rangeShortcutKeys, formatShortcutKeys } from './shortcuts.mjs?v=eb64c71d46785f30';
+import { mountPlotSelectionToolbar } from '../vendor/clustermap/editor-controls.mjs?v=eb64c71d46785f30';
+import { ClusterMap } from '../vendor/clustermap/clustermap.mjs?v=eb64c71d46785f30';
 
 const seenKey = 'clinker-tour-seen';
 
@@ -57,10 +58,10 @@ export function mountTour({ viewer, onError }) {
     stage.dataset.tourExample = '';
     let chart, disposeToolbar;
     try {
-      chart = globalThis.ClusterMap.ClusterMap().config(originalChart.config())
+      chart = ClusterMap().config(originalChart.config())
         .config({ plot: { renderer: 'canvas', minimap: { show: false } }, tree: { show: true, scaleBar: { show: true } }, legend: { show: true } })
         .uiAppearance(document.documentElement.dataset.theme || 'auto');
-      globalThis.d3.select(chartHost).datum(example).call(chart);
+      chart.mount(chartHost, example);
       editor.chart = chart;
       disposeToolbar = mountPlotSelectionToolbar(chart, stage, { editor });
       stage.lastElementChild.classList.add('tour-example-toolbar');

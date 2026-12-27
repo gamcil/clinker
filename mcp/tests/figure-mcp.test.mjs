@@ -5,11 +5,12 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { root } from './helpers.mjs';
+import { fileURLToPath } from 'node:url';
+const root = fileURLToPath(new URL('../../web/dist/', import.meta.url));
 
 test('MCP maintains a figure across calls and saves a reopenable project', { timeout: 180000 }, async t => {
   const dir = await mkdtemp(resolve(tmpdir(), 'clinker-mcp-'));
-  const entry = process.env.CLINKER_MCP_ENTRY || resolve('mcp/figure-mcp.mjs');
+  const entry = process.env.CLINKER_MCP_ENTRY || fileURLToPath(new URL('../figure-mcp.mjs', import.meta.url));
   const transport = new StdioClientTransport({ command: process.execPath, args: [entry], cwd: process.env.CLINKER_MCP_CWD || process.cwd(), stderr: 'pipe' });
   const client = new Client({ name: 'clinker-test', version: '1' });
   transport.stderr?.on('data', chunk => process.stderr.write(chunk));
@@ -25,6 +26,8 @@ test('MCP maintains a figure across calls and saves a reopenable project', { tim
   }
   const json = result => JSON.parse(result.content[0].text);
   assert.match((await call('figure_help', { topic: 'session' })).content[0].text, /trim_locus_to_genes/);
+  assert.match((await call('figure_help', { topic: 'clustermap' })).content[0].text, /patch/);
+  assert.match((await call('figure_help', { topic: 'editor' })).content[0].text, /editor/i);
   assert.match((await call('figure_help', { topic: 'domains' })).content[0].text, /domain/i);
   const example = name => resolve(root, 'examples', name);
   const files = [example('A. versicolor CBS 583.65.gbk'), example('A. burnettii MST-FP2249.gbk')];

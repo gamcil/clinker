@@ -1,12 +1,14 @@
 # Architecture
 
-The Cargo workspace contains three packages sharing one lockfile:
+The Cargo workspace contains three application crates and a benchmark runner,
+sharing one lockfile:
 
 | Package | Responsibility |
 | --- | --- |
 | `clinker-core` | Parsing bytes, alignment, filtering, grouping, ordering, layout and saved analysis |
 | `clinker-cli` | File discovery, native execution, exports, persistence and the local viewer |
 | `clinker-wasm` | JavaScript conversion and worker-facing bindings to the core |
+| `benchmarks/rust-runner` | Native adapter used by the benchmark image |
 
 Core records live in `model.rs`; alignment options, batches and worker results
 live in `alignment.rs`. Native Rayon threads and browser Web Workers execute

@@ -1,0 +1,29 @@
+{
+  "name": "@gamcil/clinker-mcp",
+  "version": "0.1.0",
+  "description": "Local MCP server for Clinker gene-cluster figures",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "clinker-mcp": "scripts/cli.mjs"
+  },
+  "files": [
+    "dist",
+    "scripts",
+    "guides",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "playwright": "1.63.0",
+    "zod": "4.6.7"
+  },
+  "scripts": {
+    "package": "node package.mjs",
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs"
+  }
+}

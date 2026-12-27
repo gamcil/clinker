@@ -51,17 +51,18 @@ const tool = (name, config, fn) => server.registerTool(name, config, args => ser
 }));
 
 const packagedGuides = resolve(import.meta.dirname, '../guides');
-const guideRoot = existsSync(packagedGuides) ? packagedGuides : resolve(import.meta.dirname, '../node_modules/clustermap.js');
+const guideRoot = existsSync(packagedGuides) ? packagedGuides : resolve(import.meta.dirname, '../web/node_modules/clustermap.js');
 const guides = {
   session: resolve(import.meta.dirname, 'figure-session.md'),
-  clustermap: resolve(guideRoot, 'README.md'),
+  clustermap: resolve(guideRoot, 'API.md'),
+  editor: resolve(guideRoot, 'EDITOR.md'),
   tree: resolve(guideRoot, 'TREE_SCHEMA.md'),
   domains: resolve(guideRoot, 'GENE_DOMAINS.md'),
   features: resolve(guideRoot, 'SBOL_FEATURES.md'),
   annotations: resolve(guideRoot, 'ANNOTATION_SCHEMA.md')
 };
 tool('figure_help', { description: 'Read the operation guide or bundled Clustermap configuration and patch schemas. Call this before edits when parameter names or supported actions are unclear.', inputSchema: {
-  topic: z.enum(['session', 'clustermap', 'tree', 'domains', 'features', 'annotations']).default('session')
+  topic: z.enum(['session', 'clustermap', 'editor', 'tree', 'domains', 'features', 'annotations']).default('session')
 } }, async ({ topic }) => ({ content: [{ type: 'text', text: await readFile(guides[topic], 'utf8') }] }));
 
 tool('start_figure', { description: 'Start a persistent figure from a .clinker project OR analyse local annotation files.', inputSchema: {

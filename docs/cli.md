@@ -15,9 +15,9 @@ to support it. Intel macOS and Linux ARM binaries are not currently provided.
 ./clinker cluster.gff3 --plot figure.html
 ./clinker input-a.gbk input-b.gbk --session analysis.json
 ./clinker --session analysis.json --plot figure.html
-./clinker input-a.gbk input-b.gbk --project comparison.json
-./clinker --open-project comparison.json
-./clinker --open-project comparison.json --no-browser
+./clinker input-a.gbk input-b.gbk --project comparison.clinker
+./clinker --open-project comparison.clinker
+./clinker --open-project comparison.clinker --no-browser
 ```
 
 GFF3 files need embedded FASTA or a same-stem companion FASTA in the same
@@ -46,9 +46,9 @@ With a filename, `--plot figure.html` writes the separate self-contained,
 renderer-only HTML export, which opens directly in a browser. It does not include
 the full editor. `--plot data.json` continues to write raw plot data.
 
-`--project comparison.json` writes a complete version 2 project that opens in the
-browser app through **File → Open project**. It retains the analysis data needed
-for future exports. `--session` remains the native analysis continuation format;
+`--project comparison.clinker` writes an editable archive that opens in the
+browser app. It retains the analysis data needed for future exports.
+`--session` remains the native analysis continuation format;
 it does not store interactive figure edits. See [project formats](project-format.md).
 
 When adding files with `--session`, omitted alignment flags inherit the saved
@@ -64,7 +64,7 @@ clinker --session analysis.json --reanalyse --no-prefilter
 ```
 
 Use `--prefilter` to enable filtering; omitted k-mer parameters retain saved
-values, or default to 3 for a new filter. Reanalysis also enables alignment for a
+values, or default to 5 for a new filter. Reanalysis also enables alignment for a
 session created with `--no-align`. Conversely, `--reanalyse --no-align` clears
 saved links and records a session with alignment disabled. Older sessions without
 alignment metadata can still be opened and exported, but require `--reanalyse` before adding files or

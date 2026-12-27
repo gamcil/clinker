@@ -35,7 +35,10 @@ test('project download retries without an iframe when Firefox bypasses the worke
       start(controller) { controller.enqueue(new Uint8Array([1, 2, 3])); controller.close(); },
     }));
   });
-  const download = await Promise.race([downloadPromise, completed.then(() => downloadPromise, error => { throw error; })]);
+  const download = await Promise.race([downloadPromise, completed.then(success => {
+    assert.equal(success, true, 'project download worker did not start');
+    return downloadPromise;
+  })]);
   assert.equal(await completed, true);
   assert.equal(download.suggestedFilename(), 'clinker-project.clinker');
   const chunks = [];
@@ -67,7 +70,10 @@ test('project download works under a deployed subdirectory', async t => {
       start(controller) { controller.enqueue(new Uint8Array([1, 2, 3])); controller.close(); },
     }));
   });
-  const download = await Promise.race([downloadPromise, completed.then(() => downloadPromise, error => { throw error; })]);
+  const download = await Promise.race([downloadPromise, completed.then(success => {
+    assert.equal(success, true, 'project download worker did not start');
+    return downloadPromise;
+  })]);
   assert.equal(await completed, true);
   assert.equal(await page.evaluate(async () => (await navigator.serviceWorker.ready).scope), base);
   const chunks = [];

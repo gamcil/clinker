@@ -1,4 +1,5 @@
-import { mountPlotSelectionToolbar } from '../vendor/clustermap/editor.mjs';
+import { mountPlotSelectionToolbar } from '../vendor/clustermap/editor-controls.mjs';
+import { ClusterMap, FactorisedMatches } from '../vendor/clustermap/clustermap.mjs';
 import { createCompactProjectStream, validateProject } from './project.mjs';
 import { takeFactorisedMatches } from './compact-links.mjs';
 
@@ -14,7 +15,7 @@ const DEFAULT_CONFIG = {
 // The host supplies elements and analysis results. This module never starts an
 // analysis worker, reads a file, or decides which application controls to show.
 export function createViewer({ plot, stage, editor, appearance = 'auto' }) {
-  const makeChart = config => globalThis.ClusterMap.ClusterMap()
+  const makeChart = config => ClusterMap()
     .config(DEFAULT_CONFIG).config(config || {}).uiAppearance(appearance);
   let chart = makeChart();
   let analysis = null;
@@ -69,7 +70,7 @@ export function createViewer({ plot, stage, editor, appearance = 'auto' }) {
     try {
       if (compactFigure) next.loadProject(compactFigure, { base, container: nextHost });
       else {
-        globalThis.d3.select(nextHost).datum(data).call(next);
+        next.mount(nextHost, data);
         if (state) next.state(state);
       }
       configureMinimap(next, keepMinimap);
@@ -101,7 +102,7 @@ export function createViewer({ plot, stage, editor, appearance = 'auto' }) {
     mount,
     loadProject(saved) {
       saved = validateProject(saved);
-      const base = takeFactorisedMatches(saved.analysis, globalThis.ClusterMap.FactorisedMatches);
+      const base = takeFactorisedMatches(saved.analysis, FactorisedMatches);
       if (!base) throw new Error('Invalid compact analysis links');
       if (saved[Symbol.for('clinker.project.archiveBase')]) {
         if (saved.figure.linkEdits.base !== base.fingerprint) throw new Error('Project link table does not match its figure');

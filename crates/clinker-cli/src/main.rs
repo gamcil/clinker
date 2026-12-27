@@ -600,7 +600,7 @@ mod tests {
         let html = portable_html(r#"{"label":"</script>"}"#);
 
         assert!(html.starts_with("<!doctype html>"));
-        assert!(html.contains("ClusterMap.ClusterMap()"));
+        assert!(html.contains("clusterMap().mount(document.querySelector('#plot'),data)"));
         assert!(html.contains("#plot{position:relative;width:100%;height:100%;overflow:hidden}"));
         assert!(!html.contains("min-height:100vh"));
         assert!(html.contains(r#"\u003c/script\u003e"#));

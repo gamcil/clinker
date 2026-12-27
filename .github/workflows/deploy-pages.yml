@@ -9,6 +9,7 @@ on:
       - "Cargo.lock"
       - "crates/**"
       - "web/**"
+      - "mcp/**"
       - "docs/**"
       - "scripts/**"
       - "examples/**"
@@ -20,6 +21,7 @@ on:
       - "Cargo.lock"
       - "crates/**"
       - "web/**"
+      - "mcp/**"
       - "docs/**"
       - "scripts/**"
       - "examples/**"
@@ -180,6 +182,8 @@ jobs:
         run: node --test web/tests/*.test.mjs
       - name: Test compiled WASM
         run: npm --prefix web run test:wasm
+      - name: Install MCP dependencies
+        run: npm --prefix mcp ci --ignore-scripts
       - name: Install test browser
         run: cd web && npx playwright install --with-deps $CLINKER_TEST_BROWSERS
       - name: Package static application
@@ -191,6 +195,14 @@ jobs:
           for browser in $CLINKER_TEST_BROWSERS; do
             CLINKER_TEST_BROWSER="$browser" npm --prefix web run test:browser
           done
+      - name: Test MCP figure session
+        run: npm --prefix mcp test
+      - name: Test installed MCP package
+        run: |
+          npm --prefix mcp run package
+          tarball=$(npm pack ./mcp/.build/package --pack-destination "$RUNNER_TEMP" --silent)
+          npm install --ignore-scripts --prefix "$RUNNER_TEMP/mcp-install" "$RUNNER_TEMP/$tarball"
+          CLINKER_MCP_ENTRY="$RUNNER_TEMP/mcp-install/node_modules/@gamcil/clinker-mcp/scripts/cli.mjs" CLINKER_MCP_CWD="$RUNNER_TEMP" node --test mcp/tests/figure-mcp.test.mjs
       - name: Verify embedded CLI plot assets
         run: npm --prefix web run check:assets
       - name: Package tested web release

@@ -1,4 +1,4 @@
-# Feature coverage and release scope
+# Features
 
 The native CLI and browser share the Rust analysis implementation. Supported
 workflows are listed below; scores, traceback choices and cluster order are not
@@ -33,33 +33,16 @@ required to match the legacy Python implementation exactly.
 | SVG export and interactive plot editing | Plot contract | Local viewer | Yes | Browser integration coverage and native viewer checks |
 | Import TSV/CSV annotation tracks and shared-scale heatmaps | Project round-trip | Local viewer | Yes | Browser import/edit/project round-trip; native viewer acceptance |
 | Import Newick trees and preserve interactive tree edits | Project round-trip | Local viewer | Yes | Parser/matching fixtures and browser project/export tests |
+| Receive input files from an external web app | Not applicable | Not applicable | Yes | postMessage integration test and example |
 | Display the computed Ward dendrogram | Shared renderer tree | Local viewer and saved projects | Yes | Core hierarchy, CLI project and browser tree regressions |
-| Offline analysis without Python or an external service | Yes | Yes | Yes | Native and WASM builds |
+| Local analysis without Python or an analysis service | Yes | Yes | Yes | Native and WASM builds |
 
 Newick and annotation imports belong to the JavaScript host. Rust project
 persistence preserves their renderer data as JSON.
 
-## Replacement workflow status
-
-The native `--plot` option now opens the embedded viewer when no path is given.
-Packaging is implemented. Remaining release work includes cross-platform and
-hosted verification and the deferred repository cutover.
-
-## Future additions
-
-| Enhancement | Current state | Release scope |
-| --- | --- | --- |
-| Add new data to an edited browser project | Core and CLI can append to saved analysis sessions, and the web app can reopen and export projects. A browser workflow would also need to reconcile new analysis results with existing figure edits. | Post-1.0; not required for Python parity |
-| Import files directly from external web apps | Deferred until the web app is more mature and there is concrete integration demand. A future handoff would populate input files in a new clinker tab, leaving settings and starting analysis to the user. | Later addition; not required for release or Python parity |
-
-## Release criterion
-
-Each claimed workflow needs a substantive regression at its owning layer and a
-representative CLI or browser integration check where exposed. Follow the
-[test ownership policy](testing.md); detailed renderer/editor checks belong to
-clustermap. A release does not require output equivalence with Python, but
-unsupported established workflows must remain visible in this matrix and in
-release notes.
+Adding files to an edited browser project is not yet supported. The core and CLI
+can extend an analysis session, but merging new results with figure edits needs
+a separate workflow.
 
 ## Data imports
 

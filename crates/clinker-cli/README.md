@@ -15,7 +15,7 @@ Open an interactive viewer or save a portable figure or editable project:
 ```sh
 clinker clusters/*.gbk --plot
 clinker cluster.gff3 --plot figure.html
-clinker clusters/*.gbk --project comparison.json
+clinker clusters/*.gbk --project comparison.clinker
 ```
 
 See the [CLI guide](https://github.com/gamcil/clinker/blob/rust-port/docs/cli.md)

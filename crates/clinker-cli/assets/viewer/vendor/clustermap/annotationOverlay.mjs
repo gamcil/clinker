@@ -781,6 +781,7 @@ function createAnnotationOverlay({ container, getData, patch, annotationApi, edi
   window.addEventListener("click", outside); window.addEventListener("keydown", escape);
   window.addEventListener("resize", refresh); window.addEventListener("scroll", refresh, true);
   return {
+    move,
     get isOpen() { return Boolean(menuState); },
     get hasHover() { return !frame.hidden || !addFrame.hidden; },
     clearHover() { if (!menuState) { hideTooltip(); hideFrame(); } },

@@ -7,16 +7,15 @@ export const repoRoot = resolve(webRoot, '..');
 
 // One inventory for browser dependencies and the subset embedded by the CLI.
 export const assets = [
-  { source: 'node_modules/d3/dist/d3.min.js', output: 'vendor/d3/d3.min.js' },
   { source: 'node_modules/d3/LICENSE', output: 'LICENSE.d3', embedded: 'LICENSE.d3' },
   { source: 'node_modules/driver.js/dist/driver.js.mjs', output: 'vendor/driver/driver.js.mjs' },
   { source: 'node_modules/driver.js/dist/driver.css', output: 'vendor/driver/driver.css' },
   { source: 'node_modules/driver.js/license', output: 'LICENSE.driver' },
   { source: 'node_modules/fflate/esm/browser.js', output: 'vendor/fflate/fflate.mjs' },
   { source: 'node_modules/fflate/LICENSE', output: 'LICENSE.fflate' },
-  { source: 'node_modules/clustermap.js/dist/clustermap.min.js', output: 'vendor/clustermap/clustermap.min.js' },
+  { source: 'node_modules/clustermap.js/dist/clustermap.mjs', output: 'vendor/clustermap/clustermap.mjs' },
   { source: 'node_modules/clustermap.js/LICENSE', output: 'LICENSE.clustermap', embedded: 'LICENSE.clustermap' },
-  { source: 'node_modules/clustermap.js/dist/editor.mjs', output: 'vendor/clustermap/editor.mjs' },
+  { source: 'node_modules/clustermap.js/dist/editor-controls.mjs', output: 'vendor/clustermap/editor-controls.mjs' },
   { source: 'node_modules/clustermap.js/dist/annotationOverlay.mjs', output: 'vendor/clustermap/annotationOverlay.mjs' },
   { source: 'node_modules/clustermap.js/dist/editor', output: 'vendor/clustermap/editor' },
 ];

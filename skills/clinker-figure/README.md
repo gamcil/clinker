@@ -10,7 +10,8 @@ Install Node.js 24 and npm, and Rust through rustup. The build uses wasm-pack an
 rustup target add wasm32-unknown-unknown
 cargo install wasm-pack --locked
 sh web/build.sh
-npm --prefix web exec -- playwright install chromium
+npm --prefix mcp ci
+npm --prefix mcp exec -- playwright install chromium
 ```
 
 On Linux, Chromium may also need system packages; see Playwright's installation instructions for your distribution. The browser download requires network access.
@@ -28,7 +29,8 @@ Run these commands from the checkout. Keep `CLINKER_REPO` in the environment tha
 To check the installation, run the integration tests from the checkout:
 
 ```sh
-(cd web && node --test tests/browser/agent-workflow.test.mjs tests/browser/figure-session.test.mjs)
+(cd web && node --test tests/browser/agent-workflow.test.mjs)
+npm --prefix mcp test
 ```
 
-The tests start a local server and headless browser. For the session protocol, supported edits, and file outputs, see [the session guide](../../web/mcp/figure-session.md). A running session keeps its figure and undo history in memory; save the project before exiting. For clients that support MCP, the optional [draft local MCP server](../../web/mcp/figure-mcp.md) wraps the same session; the skill and MCP are complementary and neither requires a hosted service.
+The tests start a local server and headless browser. For the session protocol, supported edits, and file outputs, see [the session guide](../../mcp/figure-session.md). A running session keeps its figure and undo history in memory; save the project before exiting. For clients that support MCP, the optional [draft local MCP server](../../mcp/figure-mcp.md) wraps the same session; the skill and MCP are complementary and neither requires a hosted service.

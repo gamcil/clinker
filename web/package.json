@@ -4,7 +4,6 @@
   "scripts": {
     "build": "sh build.sh",
     "package": "node scripts/package.mjs",
-    "package:mcp": "node scripts/package-mcp.mjs",
     "sync:assets": "node scripts/sync-assets.mjs",
     "check:assets": "node scripts/sync-assets.mjs --check",
     "test": "node --test tests/*.test.mjs",
@@ -13,12 +12,10 @@
     "build:viewer": "node scripts/build-viewer.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.32.3",
-    "clustermap.js": "https://codeload.github.com/gamcil/clustermap.js/tar.gz/95e469732469090e2bf578edce7745142ea3ed55",
+    "clustermap.js": "https://codeload.github.com/gamcil/clustermap.js/tar.gz/1d2192523d973f8de6e9bf8112ea7edfb98e3f31",
     "d3": "7.9.0",
     "driver.js": "1.14.0",
-    "fflate": "0.8.2",
-    "zod": "4.6.7"
+    "fflate": "0.8.2"
   },
   "devDependencies": {
     "playwright": "1.63.0"

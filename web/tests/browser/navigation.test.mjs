@@ -27,8 +27,11 @@ test('task menus support adding data, saving, editing and keyboard navigation at
   await page.waitForFunction(() => document.activeElement === document.querySelector('#file-menu > summary'));
   assert.equal(await page.locator('#run-panel').isVisible(), true);
 
-  await page.evaluate(() => {
-    const store = globalThis.ClusterMap.FactorisedMatches;
+  await page.evaluate(async () => {
+    const { id } = await (await fetch('/build.json')).json();
+    const { FactorisedMatches: store } = await import(`/vendor/clustermap/clustermap.mjs?v=${id}`);
+    const editor = await import(`/vendor/clustermap/editor-controls.mjs?v=${id}`);
+    if (editor.FactorisedMatches) throw new Error('Editor controls unexpectedly include the Clustermap core');
     const fromTransferred = store.fromTransferred;
     store.fromTransferred = function (...args) {
       window.compactLinksMounted = true;

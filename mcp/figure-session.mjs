@@ -4,9 +4,11 @@ import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 
-const root = resolve(import.meta.dirname, '../dist');
+const packagedRoot = resolve(import.meta.dirname, '../dist');
+const root = existsSync(resolve(packagedRoot, 'build.json')) ? packagedRoot : resolve(import.meta.dirname, '../web/dist');
 const server = createServer(async (req, res) => {
   try {
     const path = resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/\/$/, '/index.html'));
@@ -27,7 +29,7 @@ try {
   try { browser = await chromium.launch(); }
   catch (error) {
     if (/executable doesn't exist|browser.*not.*installed/i.test(error.message)) {
-      throw new Error('Playwright Chromium is not installed. Run clinker-mcp install-browser (or npx playwright install chromium in the web checkout).', { cause: error });
+      throw new Error('Playwright Chromium is not installed. Run clinker-mcp install-browser (or npm --prefix mcp exec -- playwright install chromium in the checkout).', { cause: error });
     }
     throw error;
   }

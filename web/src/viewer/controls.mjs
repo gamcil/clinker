@@ -1,5 +1,6 @@
 import { similarityCsv, downloadText } from './project.mjs';
 import { downloadProjectStream } from './project-download.mjs';
+import { collapseSliderScale, collapseSliderPosition, collapseHeightAtPosition } from '../vendor/clustermap/clustermap.mjs';
 
 const themePreferenceKey = 'clinker-interface-theme';
 export function readThemePreference() {
@@ -31,11 +32,11 @@ export function mountViewerControls({ viewer, editor, getTrees, getSimilarity, o
     rowCount.textContent = `Showing ${visible.toLocaleString()} of ${source.toLocaleString()} rows`;
     resetMinimumGenes.disabled = chart.minimumGenes() === 0;
     const tree = chart.data().tree;
-    cutRange = globalThis.ClusterMap.collapseSliderScale(tree);
+    cutRange = collapseSliderScale(tree);
     collapseControls.hidden = !cutRange;
     if (cutRange) {
       const height = tree.presentation?.collapseCut?.height ?? 0;
-      collapseRows.value = String(globalThis.ClusterMap.collapseSliderPosition(cutRange, height));
+      collapseRows.value = String(collapseSliderPosition(cutRange, height));
       expandRows.disabled = !Object.values(tree.presentation?.subtrees || {}).some(item => item.rowsCollapsed);
     }
   }
@@ -51,7 +52,7 @@ export function mountViewerControls({ viewer, editor, getTrees, getSimilarity, o
   resetMinimumGenes.addEventListener('click', () => { viewer.chart.minimumGenes(0); syncRows(); });
   collapseRows.addEventListener('input', () => {
     const position = Number(collapseRows.value);
-    const height = globalThis.ClusterMap.collapseHeightAtPosition(cutRange, position);
+    const height = collapseHeightAtPosition(cutRange, position);
     viewer.chart.previewCollapseTree(position ? height : null, { lineOnly: true, showLine: true });
   });
   const cancelCollapsePreview = () => { viewer.chart.previewCollapseTree(null); syncRows(); };
@@ -60,7 +61,7 @@ export function mountViewerControls({ viewer, editor, getTrees, getSimilarity, o
   collapseRows.addEventListener('keydown', event => { if (event.key === 'Escape') cancelCollapsePreview(); });
   collapseRows.addEventListener('change', () => {
     const position = Number(collapseRows.value);
-    viewer.chart.collapseTree(position ? globalThis.ClusterMap.collapseHeightAtPosition(cutRange, position) : null);
+    viewer.chart.collapseTree(position ? collapseHeightAtPosition(cutRange, position) : null);
     syncRows();
   });
   expandRows.addEventListener('click', () => { viewer.chart.collapseTree(null); syncRows(); });

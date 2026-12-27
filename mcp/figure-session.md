@@ -1,6 +1,6 @@
 # Local figure session
 
-Build the app with `web/build.sh` and install Playwright Chromium (`cd web && npx playwright install chromium`). Run `node web/mcp/figure-session.mjs` from the repository root. Send one JSON object per stdin line and read one JSON response per line. Responses have `ok` and either `result` or `error`; requests are processed sequentially. The process hosts the built app on a temporary loopback port and keeps one headless browser alive.
+The installed MCP package includes the app and runs this session internally. For a source checkout, build the app with `web/build.sh`, install dependencies with `npm --prefix mcp ci`, and install Chromium with `npm --prefix mcp exec -- playwright install chromium`. Run `node mcp/figure-session.mjs` from the repository root. Send one JSON object per stdin line and read one JSON response per line. Responses have `ok` and either `result` or `error`; requests are processed sequentially. The process hosts the built app on a temporary loopback port and keeps one headless browser alive.
 
 Start with one of:
 
@@ -66,7 +66,7 @@ Links can be extremely numerous. Inspect them using `kind: "links"` with one of 
 
 In addition to the shortcuts above, these `edit` types expose Clustermap's public figure operations:
 
-- `patch`, with `operations` and optional `options`: apply a validated atomic Clustermap patch. This covers gene, group, link, domain, feature, tree, and annotation-panel edits supported by the bundled Clustermap version. Consult the matching Clustermap `README.md`, `TREE_SCHEMA.md`, `GENE_DOMAINS.md`, `SBOL_FEATURES.md`, and `ANNOTATION_SCHEMA.md` for operation and field schemas (the MCP `figure_help` tool supplies these); do not invent IDs or assume all records support every operation.
+- `patch`, with `operations` and optional `options`: apply a validated atomic Clustermap patch. This covers gene, group, link, domain, feature, tree, and annotation-panel edits supported by the bundled Clustermap version. Consult the matching Clustermap `API.md`, `TREE_SCHEMA.md`, `GENE_DOMAINS.md`, `SBOL_FEATURES.md`, and `ANNOTATION_SCHEMA.md` for operation and field schemas (the MCP `figure_help` tool supplies these); do not invent IDs or assume all records support every operation.
 - `gene_label_scope` with `scope`, and `label_genes` with `targets`, set and add label targets as described above. `config` can set any validated figure settings, including label source and domain display.
 - `remove` or `keep`, with `ids: {clusters: [...], loci: [...]}`; `remove_regions` accepts `region_ids`. These exclude records from the plot without deleting source data. `restore_loci` takes `locus_ids` and restores trimmed bounds.
 - `offsets` with `offsets: {clusters: [[id, value]], loci: [[id, value]]}`, `reorder_regions` with a complete `region_ids` array, `minimum_genes` with `value`, and `collapse_tree` with `height` (or `null` to expand all).

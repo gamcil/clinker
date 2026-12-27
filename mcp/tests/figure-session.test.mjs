@@ -5,10 +5,11 @@ import { createInterface } from 'node:readline';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { root } from './helpers.mjs';
+import { fileURLToPath } from 'node:url';
+const root = fileURLToPath(new URL('../../web/dist/', import.meta.url));
 
 function session(t) {
-  const child = spawn(process.execPath, [resolve('mcp/figure-session.mjs')], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../figure-session.mjs', import.meta.url))], { stdio: ['pipe', 'pipe', 'pipe'] });
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   let stderr = '';
   child.stderr.on('data', chunk => { stderr += chunk; });
